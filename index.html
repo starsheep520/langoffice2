@@ -183,6 +183,18 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
 #stageClock .sc-time{font-family:var(--display);font-size:20px;color:#9fe6dc;letter-spacing:1.5px;text-shadow:0 0 8px rgba(42,161,152,.55);margin-top:2px}
 #stageClock .sc-col{animation:blinkColon 1.2s steps(2,start) infinite}
 @keyframes blinkColon{50%{opacity:.28}}
+#callToast{position:absolute;left:calc(12px + env(safe-area-inset-left));bottom:calc(162px + env(safe-area-inset-bottom));z-index:2;
+  max-width:min(300px,calc(100% - 24px));display:flex;align-items:center;gap:9px;text-align:left;
+  background:var(--panel);color:var(--ink);border:3px solid var(--ink);border-radius:14px;padding:7px 11px;
+  box-shadow:3px 3px 0 rgba(11,14,23,.6);cursor:pointer;animation:popIn .18s ease-out}
+#callToast::after{content:"";position:absolute;left:18px;bottom:-9px;width:12px;height:12px;background:var(--panel);
+  border-right:3px solid var(--ink);border-bottom:3px solid var(--ink);transform:rotate(45deg)}
+#callToast canvas{width:40px;height:40px;flex:none;image-rendering:pixelated;image-rendering:crisp-edges}
+#callToast .ct-body{min-width:0;line-height:1.3}
+#callToast .ct-name{font-family:var(--display);font-size:11px;color:var(--teal);letter-spacing:.3px}
+#callToast .ct-text{font-size:14px;font-weight:700;color:var(--ink);margin-top:1px}
+#callToast .ct-sub{font-size:11px;color:#5d6478;margin-top:2px}
+@keyframes popIn{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
 #joy{position:absolute;width:116px;height:116px;border-radius:50%;background:rgba(27,34,51,.32);border:2px solid rgba(255,255,255,.55);z-index:1;touch-action:none}
 #joyKnob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:rgba(255,255,255,.55);border:2px solid rgba(27,34,51,.5);pointer-events:none}
 #joyMove{position:absolute;right:-8px;top:-8px;width:36px;height:36px;border-radius:50%;background:rgba(27,34,51,.7);border:2px solid rgba(255,255,255,.6);color:#fff;font-size:16px;line-height:1;padding:0;touch-action:none}
@@ -200,6 +212,7 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
   #mini{width:120px;height:65px;top:calc(6px + env(safe-area-inset-top))}
   #stageClock{top:calc(44px + env(safe-area-inset-top));padding:3px 8px}
   #stageClock .sc-time{font-size:16px}
+  #callToast{left:calc(146px + env(safe-area-inset-left));bottom:calc(16px + env(safe-area-inset-bottom));max-width:260px}
 }
 #dialog{z-index:2;bottom:calc(12px + env(safe-area-inset-bottom));left:max(calc(8px + env(safe-area-inset-left)),calc(50% - 250px));right:max(calc(8px + env(safe-area-inset-right)),calc(50% - 250px))}
 .hbtn.ai-on{border-color:var(--teal);color:#9fe6dc}
@@ -244,6 +257,14 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
     </button>
     <canvas id="mini" width="96" height="52" aria-label="미니맵. 누르면 그곳으로 이동합니다."></canvas>
     <div id="joy" class="hide"><div id="joyKnob"></div><button id="joyMove" type="button" aria-label="조이스틱 위치 옮기기">✥</button></div>
+    <button id="callToast" class="hide" type="button" aria-live="polite">
+      <canvas id="ctSpr" width="32" height="32"></canvas>
+      <div class="ct-body">
+        <div class="ct-name" id="ctName"></div>
+        <div class="ct-text" id="ctText" lang="en"></div>
+        <div class="ct-sub">누르면 바로 다가갑니다</div>
+      </div>
+    </button>
     <div id="sa"></div>
     <div id="glFail" class="box hide">이 기기에서는 3D 화면을 표시할 수 없습니다. 2D 버전을 이용해 주세요.</div>
     <div id="dialog" class="hide" role="button" tabindex="0"><div class="who" id="dWho"></div><div id="dText"></div></div>
@@ -1399,7 +1420,19 @@ function finishDayAtDoor(){
       "아직 우수 기준에 못 미친 상황이 "+miss+"개 있습니다. 내일 같은 DAY "+save.ep+" 시뮬레이션을 처음부터 다시 반복합니다!"],function(){startDayEpisode(save.ep,true);});
   }
 }
-var phoneRingAcc=2200,npcCallAcc=4500,lastCallerIdx=0;
+var phoneRingAcc=2200,npcCallAcc=4500,lastCallerIdx=0,callToastNpc=null,callToastUntil=0;
+function hideCallToast(){callToastNpc=null;callToastUntil=0;var e=$("callToast");if(e)e.classList.add("hide");}
+function showCallToast(n,phrase,dur){
+  var e=$("callToast");if(!e||mode!=="map")return;
+  callToastNpc=n;callToastUntil=performance.now()+(dur||4800);
+  $("ctName").textContent=n.obj?("☎ "+n.name):n.name.toUpperCase();
+  $("ctText").textContent=phrase;
+  var cv=$("ctSpr");
+  if(cv){var cx=cv.getContext("2d");cx.setTransform(2,0,0,2,0,0);cx.clearRect(0,0,16,16);if(n.obj)drawPhoneIcon(cx);else if(CHARS[n.id])drawChar(cx,0,0,CHARS[n.id],"down",0);}
+  e.classList.remove("hide");
+  /* re-trigger subtle pop animation */
+  e.style.animation="none";void e.offsetWidth;e.style.animation="";
+}
 function updateNpcs(dt){
   var dirList=["up","down","left","right"];
   NPCS.forEach(function(n){
@@ -1444,6 +1477,7 @@ function updateAmbience(dt,now){
       var bestP=ringing[0],bestD=99;
       ringing.forEach(function(n){var d=Math.hypot(n.x-player.x,n.y-player.y);if(d<bestD){bestD=d;bestP=n;}});
       playPhoneRing(clamp(0.4-bestD*0.024,0.08,0.4));
+      if(!callToastNpc||callToastNpc.obj)showCallToast(bestP,"Ring, ring! (전화가 울리고 있습니다)",3600);
     }
   }
   /* Colleagues calling out to the player when they have an active scenario */
@@ -1455,8 +1489,9 @@ function updateAmbience(dt,now){
       var busySpk=!!ttsSrc||(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending));
       var who=callers[lastCallerIdx%callers.length];lastCallerIdx++;
       var phrase=who.calls[Math.floor(Math.random()*who.calls.length)];
-      who.callText=phrase;who.callUntil=now+3800;
+      who.callText=phrase;who.callUntil=now+4800;
       if(npcObj[who.id])updateCallBubble(who,phrase);
+      showCallToast(who,phrase,4800);
       if(!busySpk){
         var dist=Math.hypot(who.px-player.x,who.py-player.y);
         var vol=clamp(1-dist*0.055,0.28,0.95);
@@ -1465,6 +1500,7 @@ function updateAmbience(dt,now){
       }
     }
   }
+  if(callToastUntil&&now>=callToastUntil)hideCallToast();
 }
 function update(dt,now){
   if(mode!=="map")return;
@@ -1735,7 +1771,7 @@ function render3d(t,dt){
 }
 function frame(t){
   var dt=Math.min(50,t-lastT);lastT=t;
-  var jh=mode!=="map";if(jh!==joy.hidden){joy.hidden=jh;$("joy").classList.toggle("hide",jh);if(jh){joy.id=null;joy.x=joy.y=0;$("joyKnob").style.transform="";}}
+  var jh=mode!=="map";if(jh!==joy.hidden){joy.hidden=jh;$("joy").classList.toggle("hide",jh);if(jh){joy.id=null;joy.x=joy.y=0;$("joyKnob").style.transform="";hideCallToast();}}
   update(dt,t);render3d(t,dt);
   requestAnimationFrame(frame);
 }
@@ -2132,7 +2168,7 @@ window.addEventListener("keyup",function(e){var km=keyMove(e);if(km&&km===held)h
 window.addEventListener("blur",function(){held=null;});
 var drag=null;
 $("stage").addEventListener("pointerdown",function(e){
-  if(e.target&&e.target.closest&&(e.target.closest("#dialog")||e.target.closest("#mini")||e.target.closest("#stageClock")))return;
+  if(e.target&&e.target.closest&&(e.target.closest("#dialog")||e.target.closest("#mini")||e.target.closest("#stageClock")||e.target.closest("#callToast")))return;
   if(mode==="dialog"){nextDialog();return;}
   if(mode!=="map")return;
   drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};
@@ -2252,6 +2288,11 @@ function renderSchedule(){
 $("bSpeak").addEventListener("click",function(){ensureAudio();if(B)speakChain(B.lineParts&&B.lineParts.length?B.lineParts:[B.line],B.sc.voice,true);});
 $("hudClock").addEventListener("click",openSchedule);
 $("stageClock").addEventListener("click",function(e){e.stopPropagation();openSchedule();});
+$("callToast").addEventListener("click",function(e){
+  e.stopPropagation();
+  var n=callToastNpc;hideCallToast();
+  if(n&&mode==="map")tapTile(n.x,n.y,n.obj?null:n.id);
+});
 $("schClose").addEventListener("click",closeSchedule);
 $("btnDex").addEventListener("click",openDex);
 $("btnAi").addEventListener("click",openSettings);
