@@ -953,12 +953,20 @@ function gemini(prompt,opts){
   });
 }
 /* Web Audio SFX & Gemini TTS playback */
-var audioCtx=null,ttsSrc=null,ttsCache={},ttsKeys=[],speakSeq=0,gTtsState="";
+var IS_IOS=/iPhone|iPad|iPod/i.test((typeof navigator!=="undefined"&&navigator.userAgent)||"");
+var audioCtx=null,audioUnlocked=false,ttsSrc=null,ttsCache={},ttsKeys=[],speakSeq=0,gTtsState="";
 function ensureAudio(){
   try{
     var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
     if(!audioCtx)audioCtx=new AC();
     if(audioCtx.state==="suspended")audioCtx.resume().catch(function(){});
+    if(!audioUnlocked&&audioCtx.state!=="closed"){
+      audioUnlocked=true;
+      try{
+        var b=audioCtx.createBuffer(1,1,22050),s=audioCtx.createBufferSource();
+        s.buffer=b;s.connect(audioCtx.destination);s.start(0);
+      }catch(e){}
+    }
     return audioCtx;
   }catch(e){return null;}
 }
@@ -1323,7 +1331,25 @@ function paintMic(){
   var mm=$("micMeter");if(mm)mm.classList.toggle("hide",!listening);
 }
 /* High-quality browser voice auto-selection with per-character gender & tone mapping (free, unlimited, instant). */
-var ssVoice=null,ssMap={},ssNames=[],ssState="";
+var ssVoice=null,ssMap={},ssNames=[],ssState="",ssUnlocked=false,lastSsCancel=0;
+function unlockSpeech(){
+  if(ssUnlocked||!("speechSynthesis" in window))return;
+  try{
+    var ss=window.speechSynthesis;
+    if(ss.speaking||ss.pending){ssUnlocked=true;return;}
+    var u=new SpeechSynthesisUtterance(" ");u.lang="en-US";u.volume=0;u.rate=10;
+    ss.speak(u);ssUnlocked=true;
+  }catch(e){}
+}
+function cancelSpeechIfBusy(){
+  try{
+    if("speechSynthesis" in window){
+      var ss=window.speechSynthesis;
+      if(ss.speaking||ss.pending){ss.cancel();lastSsCancel=performance.now();return true;}
+    }
+  }catch(e){}
+  return false;
+}
 var SS_PROFILES={
   airy:    {g:"f",idx:0,rate:0.96,pitch:1.03},
   glassy:  {g:"f",idx:1,rate:0.98,pitch:1.07},
@@ -1337,6 +1363,7 @@ var RE_MALE=/guy|christopher|eric|steffan|andrew|brian|ryan|daniel|aaron|arthur|
 function ssScore(v){
   var nm=String(v.name||""),lg=String(v.lang||""),s=0;
   if(RE_NOVELTY.test(nm))return -100;
+  if(IS_IOS&&v.localService)s+=30;
   if(/natural|neural/i.test(nm))s+=55;
   if(/online/i.test(nm)&&/microsoft/i.test(nm))s+=15;
   if(/google\s+(us|uk)\s+english/i.test(nm))s+=42;
@@ -1367,26 +1394,31 @@ function ssPick(){
     paintTts();
   }catch(e){}
 }
-function deviceSpeak(text,vol,voiceKey){
+function deviceSpeak(text,vol,voiceKey,noCustomVoice){
   try{
     if(!("speechSynthesis" in window)){ssState="none";paintTts();return;}
-    var ss=window.speechSynthesis,busy=ss.speaking||ss.pending;
-    if(busy)ss.cancel();           /* cancelling when idle can swallow the next line on iOS */
+    var ss=window.speechSynthesis;
+    var cancelled=cancelSpeechIfBusy();
     if(!ssVoice)ssPick();
     var prof=SS_PROFILES[voiceKey]||SS_PROFILES.airy;
-    var chosen=ssMap[voiceKey]||ssVoice;
+    var chosen=noCustomVoice?null:(ssMap[voiceKey]||ssVoice);
     var u=new SpeechSynthesisUtterance(text);
     u.lang=(chosen&&chosen.lang)||"en-US";
     if(chosen)u.voice=chosen;
     u.rate=prof.rate;
-    /* Add subtle pitch nuance when two characters share the same fallback voice */
     u.pitch=(chosen&&ssVoice&&chosen===ssVoice&&voiceKey!=="airy")?prof.pitch:1.0;
     if(vol!=null)u.volume=clamp(vol,0.15,1);
-    u.onstart=function(){ssState="ok";paintTts();};
-    u.onerror=function(e){var c=e&&e.error;if(c!=="canceled"&&c!=="interrupted"){ssState="err:"+(c||"unknown");paintTts();}};
+    u.onstart=function(){ssUnlocked=true;ssState="ok";paintTts();};
+    u.onerror=function(e){
+      var c=e&&e.error;
+      if(c==="canceled"||c==="interrupted")return;
+      if(chosen&&!noCustomVoice){deviceSpeak(text,vol,voiceKey,true);return;}
+      ssState="err:"+(c||"unknown");paintTts();
+    };
     window.__utter=u;              /* keep a reference so it is not collected mid-sentence */
-    var go=function(){try{ss.resume();ss.speak(u);}catch(e){ssState="err:exception";paintTts();}};
-    if(busy)setTimeout(go,90);else go();
+    var go=function(){try{if(ss.paused)ss.resume();ss.speak(u);}catch(e){ssState="err:exception";paintTts();}};
+    var sinceCancel=performance.now()-lastSsCancel;
+    if(cancelled||sinceCancel<130)setTimeout(go,130);else go();
   }catch(e){ssState="err:exception";paintTts();}
 }
 function ssSummary(){
@@ -1404,7 +1436,7 @@ function paintTts(){
   }else if(!("speechSynthesis" in window))t="음성 상태: 이 기기와 앱에서는 음성 재생을 지원하지 않습니다. 자막으로 진행됩니다.";
   else if(ssState==="ok")t="음성 상태: 고품질 브라우저 음성 재생 중 ("+ssSummary()+" · 무료 무제한)";
   else if(ssState.indexOf("err:")===0)t="음성 상태: 재생이 차단됐습니다 ("+ssState.slice(4)+"). 이 환경에서는 자막으로 진행됩니다.";
-  else if(ssState==="wait")t="음성 상태: 재생을 요청했지만 반응이 없습니다. 무음 스위치와 음량을 확인해 주세요.";
+  else if(ssState==="wait")t="음성 상태: 소리가 안 들리면 아이폰 측면 무음 스위치를 끄고 음량을 올린 뒤 다시 눌러 주세요.";
   else t="음성 상태: 고품질 브라우저 음성 자동 선택 ("+ssSummary()+" · 무료 무제한). 소리 테스트로 확인해 보세요.";
   e.textContent=t;
 }
@@ -1420,7 +1452,7 @@ function stopSpeak(){
   if(ttsChainTimer){clearTimeout(ttsChainTimer);ttsChainTimer=null;}
   setSpeakBusy(false);
   if(ttsSrc){try{ttsSrc.onended=null;ttsSrc.stop();}catch(e){}ttsSrc=null;}
-  try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){}
+  cancelSpeechIfBusy();
 }
 function speakChain(parts,voice,force,opts){
   opts=opts||{};
@@ -1429,14 +1461,14 @@ function speakChain(parts,voice,force,opts){
   var seq=++speakSeq;
   if(ttsChainTimer){clearTimeout(ttsChainTimer);ttsChainTimer=null;}
   if(ttsSrc){try{ttsSrc.onended=null;ttsSrc.stop();}catch(e){}ttsSrc=null;}
-  try{if(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel();}catch(e){}
   var joined=list.join(" ");
   if(opts.ambient){
     var info=ttsKey(joined,voice);
-    if(ttsCache[info.k]){var ctx0=ensureAudio();if(ctx0){playBuffer(ctx0,ttsCache[info.k],opts.vol);return;}}
+    if(ttsCache[info.k]){cancelSpeechIfBusy();var ctx0=ensureAudio();if(ctx0){playBuffer(ctx0,ttsCache[info.k],opts.vol);return;}}
     deviceSpeak(joined,opts.vol,voice);return;
   }
   if(geminiTtsAllowed()){
+    cancelSpeechIfBusy();
     var ctx=ensureAudio();
     if(!ctx){deviceSpeak(joined,opts.vol,voice);return;}
     var firstCached=!!ttsCache[ttsKey(list[0],voice).k];
@@ -2120,6 +2152,7 @@ function judgePrompt(sc,turn,answer){
 function withTimeout(p,ms){return new Promise(function(res,rej){var t=setTimeout(function(){rej({code:"timeout",message:"응답 시간이 초과됐습니다."});},ms);p.then(function(v){clearTimeout(t);res(v);},function(e){clearTimeout(t);rej(e);});});}
 function submitFree(){
   if(!B||B.busy||B.phase!=="input")return;
+  ensureAudio();unlockSpeech();
   var a=$("ans");if(!a)return;
   var go=function(){
     var text=a.value.trim();
@@ -2506,8 +2539,9 @@ $("btnQuit").addEventListener("click",quitClick);
 $("dexClose").addEventListener("click",function(){$("dex").classList.add("hide");mode="map";});
 $("btnSound").addEventListener("click",function(){ensureAudio();save.sound=!save.sound;if(!save.sound)stopSpeak();writeSave();updateHud();});
 window.addEventListener("pointerdown",ensureAudio,{passive:true});
+window.addEventListener("touchend",ensureAudio,{passive:true});
 $("btnStart").addEventListener("click",function(){
-  ensureAudio();cfgRead();
+  ensureAudio();unlockSpeech();cfgRead();
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   $("title").classList.add("hide");mode="map";
   var nd=dueCards().length;
