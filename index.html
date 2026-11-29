@@ -977,42 +977,52 @@ function decodeGeminiAudio(ctx,b64,mime){
   }
   return ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
 }
-function playBuffer(ctx,buf,vol){
-  if(ttsSrc){try{ttsSrc.stop();}catch(e){}ttsSrc=null;}
+function playBuffer(ctx,buf,vol,onDone){
+  if(ttsSrc){try{ttsSrc.onended=null;ttsSrc.stop();}catch(e){}ttsSrc=null;}
   var src=ctx.createBufferSource(),g=ctx.createGain();
   src.buffer=buf;g.gain.value=clamp(vol==null?1:vol,0.1,1);
   src.connect(g);g.connect(ctx.destination);
-  src.onended=function(){if(ttsSrc===src)ttsSrc=null;};
+  src.onended=function(){if(ttsSrc===src)ttsSrc=null;if(onDone)onDone();};
   ttsSrc=src;src.start(0);
 }
 function cacheTts(k,buf){
-  if(!ttsCache[k]){ttsKeys.push(k);if(ttsKeys.length>45){delete ttsCache[ttsKeys.shift()];}}
+  if(!ttsCache[k]){ttsKeys.push(k);if(ttsKeys.length>60){delete ttsCache[ttsKeys.shift()];}}
   ttsCache[k]=buf;
 }
-function geminiSpeak(text,voice,vol,seq){
-  var ctx=ensureAudio();if(!ctx)return Promise.reject({code:"no_audio"});
+var ttsInflight={},ttsChainTimer=null;
+function ttsKey(text,voice){
   var vName=GEMINI_VOICES[voice]||"Kore";
   var model=String(cfg.ttsModel||DEFAULT_TTS_MODEL).replace(/^models\//,"");
-  var ck=model+"|"+vName+"|"+text;
-  if(ttsCache[ck]){
-    if(seq!==speakSeq)return Promise.resolve();
-    gTtsState="ok";paintTts();playBuffer(ctx,ttsCache[ck],vol);return Promise.resolve();
-  }
-  return fetchJson(GAPI+"models/"+encodeURIComponent(model)+":generateContent",{method:"POST",
+  return {k:model+"|"+vName+"|"+text,vName:vName,model:model};
+}
+function setSpeakBusy(on){
+  var b=$("bSpeak");if(b)b.textContent=on?"음성 준비 중…":"다시 듣기";
+}
+function fetchGeminiTts(text,voice){
+  if(!cfg.key||cfg.ttsMode!=="gemini"||!text)return Promise.reject({code:"off"});
+  var ctx=ensureAudio();if(!ctx)return Promise.reject({code:"no_audio"});
+  var info=ttsKey(text,voice);
+  if(ttsCache[info.k])return Promise.resolve(ttsCache[info.k]);
+  if(ttsInflight[info.k])return ttsInflight[info.k];
+  var p=fetchJson(GAPI+"models/"+encodeURIComponent(info.model)+":generateContent",{method:"POST",
     headers:{"Content-Type":"application/json","x-goog-api-key":cfg.key},
     body:JSON.stringify({contents:[{role:"user",parts:[{text:"Read aloud naturally in English: "+text}]}],
-      generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:vName}}}}})},20000)
+      generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:info.vName}}}}})},18000)
   .then(function(j){
-    if(seq!==speakSeq)return;
+    delete ttsInflight[info.k];
     var parts=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
     var ad=null;for(var i=0;i<parts.length;i++){if(parts[i].inlineData&&parts[i].inlineData.data){ad=parts[i].inlineData;break;}}
     if(!ad)throw {code:"empty",message:"오디오 응답 없음"};
     return decodeGeminiAudio(ctx,ad.data,ad.mimeType||"audio/L16;codec=pcm;rate=24000").then(function(buf){
-      cacheTts(ck,buf);
-      if(seq!==speakSeq)return;
-      gTtsState="ok";paintTts();playBuffer(ctx,buf,vol);
+      cacheTts(info.k,buf);return buf;
     });
-  });
+  },function(e){delete ttsInflight[info.k];throw e;});
+  ttsInflight[info.k]=p;
+  return p;
+}
+function prefetchTts(text,voice){
+  if(!save.sound||!cfg.key||cfg.ttsMode!=="gemini"||!text)return;
+  fetchGeminiTts(text,voice).catch(function(){});
 }
 function makeDict(){
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
@@ -1191,31 +1201,55 @@ function testSound(){
 }
 function stopSpeak(){
   speakSeq++;
-  if(ttsSrc){try{ttsSrc.stop();}catch(e){}ttsSrc=null;}
+  if(ttsChainTimer){clearTimeout(ttsChainTimer);ttsChainTimer=null;}
+  setSpeakBusy(false);
+  if(ttsSrc){try{ttsSrc.onended=null;ttsSrc.stop();}catch(e){}ttsSrc=null;}
   try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){}
 }
-function speak(text,voice,force,opts){
+function speakChain(parts,voice,force,opts){
   opts=opts||{};
-  if(!text||(!save.sound&&!force))return;
+  var list=(Array.isArray(parts)?parts:[parts]).map(function(s){return String(s||"").trim();}).filter(Boolean);
+  if(!list.length||(!save.sound&&!force))return;
   var seq=++speakSeq;
-  if(ttsSrc){try{ttsSrc.stop();}catch(e){}ttsSrc=null;}
+  if(ttsChainTimer){clearTimeout(ttsChainTimer);ttsChainTimer=null;}
+  if(ttsSrc){try{ttsSrc.onended=null;ttsSrc.stop();}catch(e){}ttsSrc=null;}
   try{if(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel();}catch(e){}
+  var joined=list.join(" ");
   if(opts.ambient){
-    /* Ambient office callouts use cached Gemini audio if available, else lightweight device voice so API quota is preserved. */
-    var vName=GEMINI_VOICES[voice]||"Kore",model=String(cfg.ttsModel||DEFAULT_TTS_MODEL).replace(/^models\//,""),ck=model+"|"+vName+"|"+text;
-    if(ttsCache[ck]){var ctx=ensureAudio();if(ctx){playBuffer(ctx,ttsCache[ck],opts.vol);return;}}
-    deviceSpeak(text,opts.vol);return;
+    var info=ttsKey(joined,voice);
+    if(ttsCache[info.k]){var ctx0=ensureAudio();if(ctx0){playBuffer(ctx0,ttsCache[info.k],opts.vol);return;}}
+    deviceSpeak(joined,opts.vol);return;
   }
   if(cfg.key&&cfg.ttsMode==="gemini"){
-    geminiSpeak(text,voice,opts.vol,seq).catch(function(){
+    var ctx=ensureAudio();
+    if(!ctx){deviceSpeak(joined,opts.vol);return;}
+    var firstCached=!!ttsCache[ttsKey(list[0],voice).k];
+    if(!firstCached)setSpeakBusy(true);
+    /* Start fetching all parts in parallel (pre-fetched parts resolve immediately from cache!) */
+    var promises=list.map(function(t){return fetchGeminiTts(t,voice);});
+    var playAt=function(idx){
       if(seq!==speakSeq)return;
-      gTtsState="fallback";paintTts();
-      deviceSpeak(text,opts.vol);
-    });
+      if(idx>=promises.length){setSpeakBusy(false);return;}
+      promises[idx].then(function(buf){
+        if(seq!==speakSeq)return;
+        setSpeakBusy(false);gTtsState="ok";paintTts();
+        playBuffer(ctx,buf,opts.vol,function(){
+          if(seq!==speakSeq)return;
+          if(idx+1<promises.length)ttsChainTimer=setTimeout(function(){playAt(idx+1);},110);
+        });
+      },function(){
+        if(seq!==speakSeq)return;
+        setSpeakBusy(false);gTtsState="fallback";paintTts();
+        deviceSpeak(list.slice(idx).join(" "),opts.vol);
+      });
+    };
+    playAt(0);
     return;
   }
-  deviceSpeak(text,opts.vol);
+  setSpeakBusy(false);
+  deviceSpeak(joined,opts.vol);
 }
+function speak(text,voice,force,opts){speakChain([text],voice,force,opts);}
 
 /* ---------- map ---------- */
 var T=16,VW=15,VH=12;
@@ -1731,6 +1765,7 @@ function interact(){
     if(!s){showDialog(n.idle);return;}
     var lines=s.intro.slice(),rToday=save.dayRun[s.id];
     if(rToday)lines.unshift(rToday.avg>=EXCELLENT_AVG?"오늘 이미 우수하게 완수한 상황이다. 다시 연습해 볼까?":"오늘 다시 도전해서 우수 기준(평균 2.4 이상)을 노려 보자!");
+    if(s.turns&&s.turns[0])prefetchTts(s.turns[0].npc,s.voice);
     showDialog(lines,function(){startBattle(s);});
     return;
   }
@@ -1757,10 +1792,12 @@ function interact(){
 /* ---------- battle ---------- */
 var B=null,typer=null;
 var VERDICT=["빗나갔다…","뜻은 통했지만 어색했다","잘 통했다!","완벽한 한마디!"];
-function setLine(text){
-  var box=$("bLine");clearInterval(typer);box.textContent="";B.line=text;
+function setLine(textOrParts){
+  var parts=(Array.isArray(textOrParts)?textOrParts:[textOrParts]).map(function(s){return String(s||"").trim();}).filter(Boolean);
+  var text=parts.join(" ");
+  var box=$("bLine");clearInterval(typer);box.textContent="";B.line=text;B.lineParts=parts;
   var i=0;typer=setInterval(function(){i+=2;box.textContent=text.slice(0,i);if(i>=text.length)clearInterval(typer);},24);
-  speak(text,B.sc.voice);
+  speakChain(parts,B.sc.voice);
 }
 function paintBars(){
   $("eBar").style.width=clamp(B.ehp,0,100)+"%";
@@ -1770,7 +1807,7 @@ function paintBars(){
 }
 function startBattle(sc){
   mode="battle";held=null;stopSpeak();ensureAudio();
-  B={sc:sc,turn:0,hp:6,ehp:100,xp:0,total:0,phase:"input",hint:false,got:[],log:[],line:""};
+  B={sc:sc,turn:0,hp:6,ehp:100,xp:0,total:0,phase:"input",hint:false,got:[],log:[],line:"",lineParts:[]};
   $("eName").textContent=sc.npc;$("eRole").textContent=sc.role;
   var ec=$("eSpr").getContext("2d");ec.setTransform(2,0,0,2,0,0);ec.clearRect(0,0,16,16);
   if(isPhone(sc.ch))drawPhoneIcon(ec);else drawChar(ec,0,0,CHARS[sc.ch],"down",0);
@@ -1778,7 +1815,9 @@ function startBattle(sc){
   $("bSpeak").classList.toggle("hide",!canSpeak());
   var bt=$("battle");bt.classList.remove("hide");bt.scrollTop=0;
   $("scene").classList.remove("flash");void $("scene").offsetWidth;$("scene").classList.add("flash");
-  paintBars();setLine(sc.turns[0].npc);buildInput();
+  paintBars();setLine(sc.turns[0].npc);
+  if(sc.turns[1])prefetchTts(sc.turns[1].npc,sc.voice);
+  buildInput();
 }
 function shuffled(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),x=a[i];a[i]=a[j];a[j]=x;}return a;}
 function refreshInput(){if(B&&B.phase==="input"&&!B.busy){var a=$("ans");var keep=a?a.value:"";buildInput();a=$("ans");if(a&&keep)a.value=keep;}}
@@ -1890,8 +1929,8 @@ function applyResult(r,answer,hinted){
   if(B.turn<n-1){
     B.turn++;B.hint=false;
     var nextNpc=sc.turns[B.turn].npc;
-    var combined=(r.reaction?(r.reaction.trim()+" "):"")+nextNpc;
-    setLine(combined);
+    setLine(r.reaction?[r.reaction.trim(),nextNpc]:[nextNpc]);
+    if(sc.turns[B.turn+1])prefetchTts(sc.turns[B.turn+1].npc,sc.voice);
     buildInput();
     $("battle").scrollTop=0;
     return;
@@ -2210,7 +2249,7 @@ function renderSchedule(){
   body.appendChild(epBox);
 }
 
-$("bSpeak").addEventListener("click",function(){ensureAudio();if(B)speak(B.line,B.sc.voice,true);});
+$("bSpeak").addEventListener("click",function(){ensureAudio();if(B)speakChain(B.lineParts&&B.lineParts.length?B.lineParts:[B.line],B.sc.voice,true);});
 $("hudClock").addEventListener("click",openSchedule);
 $("stageClock").addEventListener("click",function(e){e.stopPropagation();openSchedule();});
 $("schClose").addEventListener("click",closeSchedule);
