@@ -309,7 +309,7 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
         <li>사무실 시계는 현실보다 10배 빠르게 흐릅니다. 상단 시계를 누르면 오늘의 일정표 확인과 다음 일정 이동, Day 전환이 가능합니다.</li>
         <li>대화 중에는 흐름이 끊기지 않고 쭉 이어지며, 대화가 끝나면 턴별 교정·모범 표현·피드백을 한꺼번에 정리해 드립니다.</li>
         <li>하루의 모든 상황을 우수한 성적(평균 2.4/3.0 이상)으로 완수하면 새로운 상황이 펼쳐지는 다음 Day 시뮬레이션이 열립니다.</li>
-        <li>Gemini API 키를 넣으면 AI 판정과 캐릭터별 Gemini AI 음성이 켜집니다. PC는 말하기 버튼, 아이폰은 키보드 마이크로 말하세요.</li>
+        <li>Gemini API 키를 넣으면 AI 판정이 켜지며, 음성은 무료 무제한 고품질 브라우저 음성을 캐릭터별로 자동 배정해 즉시 재생합니다.</li>
       </ul>
     </div>
     <button class="cta" id="btnStart" type="button">출근하기</button>
@@ -328,8 +328,8 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
         <input id="cfgModel" class="hide" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="모델 ID 직접 입력 (예: gemini-3.1-flash-lite)" aria-label="모델 ID 직접 입력">
         <label for="cfgTtsSel">음성(TTS) 방식</label>
         <select id="cfgTtsSel" aria-label="음성 엔진 선택">
-          <option value="gemini">Gemini AI 음성 (권장 · 실패 시 기기 음성)</option>
-          <option value="device">기기 내장 음성만 사용 (API 절약)</option>
+          <option value="device">고품질 브라우저 음성 (권장 · 무료 무제한 · 즉시 재생)</option>
+          <option value="gemini">Gemini AI 음성 (무료 일 10회 제한 · 초과 시 자동 전환)</option>
         </select>
         <label for="cfgTtsModelSel" id="cfgTtsModelLbl">Gemini 음성 모델</label>
         <select id="cfgTtsModelSel" aria-label="Gemini 음성 모델 선택"></select>
@@ -440,7 +440,7 @@ var SCENARIOS=[
           {t:"Okay. See you later.",s:2,why:"무난합니다. It was nice chatting 같은 한마디가 있으면 더 따뜻합니다."},
           {t:"Okay. Work hard.",s:1,why:"'수고하세요'의 직역인데 영어로는 명령처럼 들립니다. Good luck with that! 정도가 자연스럽습니다."}]}
   ]},
- {id:"phone",title:"대신 받은 전화",npc:"TOM BROWN",role:"거래처 담당자 (전화)",ch:"phone",voice:"rounded",x:7,y:6,obj:true,
+ {id:"phone",title:"대신 받은 전화",npc:"TOM BROWN",role:"거래처 담당자 (전화)",ch:"phone",voice:"male_pro",x:7,y:6,obj:true,
   scene:"A business phone call. The learner picks up a colleague's (Jake's) ringing desk phone. The caller is from a partner company, Bluepeak Logistics.",
   intro:["따르릉! Jake 자리의 전화가 울린다. Jake는 자리에 없다.","대신 받아서 메모를 남겨 주자. 전화에서는 정중한 표현이 중요하다."],
   turns:[
@@ -881,12 +881,18 @@ var AI=null,aiBlocked=false,DICT=null,TTS=null,listening=false,dictBase="";
 function aiUsable(){return !!AI&&!aiBlocked;}
 function canSpeak(){return !!(cfg.key&&cfg.ttsMode==="gemini")||("speechSynthesis" in window);}
 /* ---------- standalone adapters: Gemini API, Gemini TTS, Web Audio SFX ---------- */
-var CFG_KEY="officeEnglishQuest.cfg",DEFAULT_MODEL="gemini-3.1-flash-lite",DEFAULT_TTS_MODEL="gemini-2.5-flash-preview-tts";
+var CFG_KEY="officeEnglishQuest.cfg",TTS429_KEY="officeEnglishQuest.tts429",DEFAULT_MODEL="gemini-3.1-flash-lite",DEFAULT_TTS_MODEL="gemini-2.5-flash-preview-tts";
 var PRESET_MODELS=["gemini-3.1-flash-lite","gemini-3.8-flash","gemini-flash-latest"];
 var PRESET_TTS_MODELS=["gemini-2.5-flash-preview-tts","gemini-3.8-flash-lite-tts","gemini-3.8-flash-tts"];
 var GEMINI_VOICES={airy:"Aoede",buttery:"Puck",glassy:"Leda",rounded:"Kore",male_pro:"Charon"};
-var cfg={key:"",model:DEFAULT_MODEL,ttsMode:"gemini",ttsModel:DEFAULT_TTS_MODEL};
+var cfg={key:"",model:DEFAULT_MODEL,ttsMode:"device",ttsModel:DEFAULT_TTS_MODEL};
 try{var c0=JSON.parse(localStorage.getItem(CFG_KEY)||"null");if(c0){cfg.key=c0.key||"";cfg.model=c0.model||cfg.model;if(c0.ttsMode)cfg.ttsMode=c0.ttsMode;if(c0.ttsModel)cfg.ttsModel=c0.ttsModel;}}catch(e){}
+var gTtsBlockedDay="";
+try{gTtsBlockedDay=localStorage.getItem(TTS429_KEY)||"";}catch(e){}
+function todayKey(){var d=new Date();return d.getFullYear()+"-"+(d.getMonth()<9?"0":"")+(d.getMonth()+1)+"-"+(d.getDate()<10?"0":"")+d.getDate();}
+function isGeminiTtsBlocked(){return gTtsBlockedDay===todayKey();}
+function markGeminiTtsBlocked(){gTtsBlockedDay=todayKey();gTtsState="quota";try{localStorage.setItem(TTS429_KEY,gTtsBlockedDay);}catch(e){}paintTts();}
+function geminiTtsAllowed(){return !!(cfg.key&&cfg.ttsMode==="gemini"&&!isGeminiTtsBlocked());}
 var GAPI="https://generativelanguage.googleapis.com/v1beta/";
 var JUDGE_SCHEMA={type:"OBJECT",properties:{score:{type:"INTEGER"},reaction:{type:"STRING"},better:{type:"STRING"},feedback:{type:"STRING"}},required:["score","reaction","better","feedback"]};
 function gerr(r,j){
@@ -1020,7 +1026,7 @@ function setSpeakBusy(on){
   var b=$("bSpeak");if(b)b.textContent=on?"음성 준비 중…":"다시 듣기";
 }
 function fetchGeminiTts(text,voice){
-  if(!cfg.key||cfg.ttsMode!=="gemini"||!text)return Promise.reject({code:"off"});
+  if(!geminiTtsAllowed()||!text)return Promise.reject({code:isGeminiTtsBlocked()?"rate_limited":"off"});
   var ctx=ensureAudio();if(!ctx)return Promise.reject({code:"no_audio"});
   var info=ttsKey(text,voice);
   if(ttsCache[info.k])return Promise.resolve(ttsCache[info.k]);
@@ -1037,12 +1043,16 @@ function fetchGeminiTts(text,voice){
     return decodeGeminiAudio(ctx,ad.data,ad.mimeType||"audio/L16;codec=pcm;rate=24000").then(function(buf){
       cacheTts(info.k,buf);return buf;
     });
-  },function(e){delete ttsInflight[info.k];throw e;});
+  },function(e){
+    delete ttsInflight[info.k];
+    if(e&&(e.code==="rate_limited"||e.status===429))markGeminiTtsBlocked();
+    throw e;
+  });
   ttsInflight[info.k]=p;
   return p;
 }
 function prefetchTts(text,voice){
-  if(!save.sound||!cfg.key||cfg.ttsMode!=="gemini"||!text)return;
+  if(!save.sound||!geminiTtsAllowed()||!text)return;
   fetchGeminiTts(text,voice).catch(function(){});
 }
 function makeDict(){
@@ -1112,7 +1122,7 @@ function cfgRead(){
   var sel=$("cfgModelSel"),inp=$("cfgModel");
   var m=(sel&&sel.value!=="__custom__")?sel.value:(inp?inp.value.trim():"");
   cfg.model=(m||DEFAULT_MODEL).replace(/^models\//,"");
-  if($("cfgTtsSel"))cfg.ttsMode=$("cfgTtsSel").value||"gemini";
+  if($("cfgTtsSel"))cfg.ttsMode=$("cfgTtsSel").value||"device";
   if($("cfgTtsModelSel")&&$("cfgTtsModelSel").value)cfg.ttsModel=$("cfgTtsModelSel").value.replace(/^models\//,"");
   syncTtsUi();
   try{localStorage.setItem(CFG_KEY,JSON.stringify(cfg));}catch(e){}
@@ -1178,20 +1188,65 @@ function closeSettings(){
   $("settings").classList.add("hide");mode="map";
 }
 function paintMic(){var m=$("micBtn");if(!m)return;m.classList.toggle("on",listening);m.textContent=listening?"듣는 중… 멈추기":"말하기";}
-/* Device voice fallback for browser speech synthesis. */
-var ssVoice=null,ssState="";
+/* High-quality browser voice auto-selection with per-character gender & tone mapping (free, unlimited, instant). */
+var ssVoice=null,ssMap={},ssNames=[],ssState="";
+var SS_PROFILES={
+  airy:    {g:"f",idx:0,rate:0.96,pitch:1.03},
+  glassy:  {g:"f",idx:1,rate:0.98,pitch:1.07},
+  rounded: {g:"f",idx:2,rate:0.93,pitch:0.95},
+  buttery: {g:"m",idx:0,rate:0.95,pitch:0.98},
+  male_pro:{g:"m",idx:1,rate:0.92,pitch:0.92}
+};
+var RE_NOVELTY=/zarvox|trinoids|bells|boing|bubbles|cellos|bad news|good news|whisper|albert|jester|organ|superstar|wobble|ralph|fred|junior|kathy|bahh|deranged|hysterical/i;
+var RE_FEM=/aria|jenny|michelle|emma|ava|ana|sonia|libby|samantha|karen|moira|tessa|nicky|allison|martha|victoria|kate|susan|zira|hazel|female|claire|serena|fiona|veena|google us english/i;
+var RE_MALE=/guy|christopher|eric|steffan|andrew|brian|ryan|daniel|aaron|arthur|alex|oliver|george|david|mark|male|tom|james|rishi|gordon/i;
+function ssScore(v){
+  var nm=String(v.name||""),lg=String(v.lang||""),s=0;
+  if(RE_NOVELTY.test(nm))return -100;
+  if(/natural|neural/i.test(nm))s+=55;
+  if(/online/i.test(nm)&&/microsoft/i.test(nm))s+=15;
+  if(/google\s+(us|uk)\s+english/i.test(nm))s+=42;
+  if(/enhanced|premium|siri/i.test(nm))s+=35;
+  if(/aria|jenny|guy|christopher|sonia|ryan|samantha|daniel|karen|moira|ava|nicky|aaron/i.test(nm))s+=22;
+  if(/^en[-_]US$/i.test(lg))s+=10;
+  else if(/^en[-_](GB|AU|IE|CA)$/i.test(lg))s+=7;
+  else if(/^en/i.test(lg))s+=3;
+  return s;
+}
 function ssPick(){
-  try{var vs=speechSynthesis.getVoices()||[];
-    ssVoice=vs.filter(function(v){return /^en[-_]US/i.test(v.lang)&&v.localService;})[0]||vs.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0]||vs.filter(function(v){return /^en/i.test(v.lang);})[0]||null;
+  try{
+    var vs=(speechSynthesis.getVoices()||[]).filter(function(v){return /^en/i.test(v.lang||"")&&!RE_NOVELTY.test(v.name||"");});
+    vs.sort(function(a,b){return ssScore(b)-ssScore(a);});
+    ssVoice=vs[0]||null;
+    var fem=vs.filter(function(v){return RE_FEM.test(v.name||"")&&!/\bmale\b/i.test(v.name||"");});
+    var male=vs.filter(function(v){return RE_MALE.test(v.name||"")&&!/female/i.test(v.name||"");});
+    if(!fem.length)fem=vs;
+    if(!male.length)male=vs;
+    ssMap={};var used={},names=[];
+    Object.keys(SS_PROFILES).forEach(function(k){
+      var p=SS_PROFILES[k],pool=p.g==="m"?male:fem;
+      var v=pool[p.idx]||pool[0]||ssVoice;
+      ssMap[k]=v;
+      if(v&&v.name&&!used[v.name]){used[v.name]=true;names.push(v.name);}
+    });
+    ssNames=names;
+    paintTts();
   }catch(e){}
 }
-function deviceSpeak(text,vol){
+function deviceSpeak(text,vol,voiceKey){
   try{
     if(!("speechSynthesis" in window)){ssState="none";paintTts();return;}
     var ss=window.speechSynthesis,busy=ss.speaking||ss.pending;
     if(busy)ss.cancel();           /* cancelling when idle can swallow the next line on iOS */
     if(!ssVoice)ssPick();
-    var u=new SpeechSynthesisUtterance(text);u.lang="en-US";if(ssVoice)u.voice=ssVoice;u.rate=0.95;
+    var prof=SS_PROFILES[voiceKey]||SS_PROFILES.airy;
+    var chosen=ssMap[voiceKey]||ssVoice;
+    var u=new SpeechSynthesisUtterance(text);
+    u.lang=(chosen&&chosen.lang)||"en-US";
+    if(chosen)u.voice=chosen;
+    u.rate=prof.rate;
+    /* Add subtle pitch nuance when two characters share the same fallback voice */
+    u.pitch=(chosen&&ssVoice&&chosen===ssVoice&&voiceKey!=="airy")?prof.pitch:1.0;
     if(vol!=null)u.volume=clamp(vol,0.15,1);
     u.onstart=function(){ssState="ok";paintTts();};
     u.onerror=function(e){var c=e&&e.error;if(c!=="canceled"&&c!=="interrupted"){ssState="err:"+(c||"unknown");paintTts();}};
@@ -1200,23 +1255,29 @@ function deviceSpeak(text,vol){
     if(busy)setTimeout(go,90);else go();
   }catch(e){ssState="err:exception";paintTts();}
 }
+function ssSummary(){
+  if(!ssNames.length)return "기본 영어 음성";
+  var first=ssNames[0].replace(/^Microsoft\s+/i,"").replace(/\s+-\s+English.*$/i,"");
+  return ssNames.length>1?(first+" 외 "+(ssNames.length-1)+"종"):first;
+}
 function paintTts(){
   var e=$("ttsInfo");if(!e)return;var t;
   if(cfg.key&&cfg.ttsMode==="gemini"){
-    if(gTtsState==="ok")t="음성 상태: Gemini AI 음성("+cfg.ttsModel+")이 재생됩니다.";
-    else if(gTtsState==="fallback")t="음성 상태: Gemini 음성이 일시 응답하지 않아 기기 내장 음성으로 자동 전환됐습니다.";
-    else t="음성 상태: Gemini AI 음성("+cfg.ttsModel+")을 우선 사용합니다. 소리 테스트로 확인해 보세요.";
+    if(isGeminiTtsBlocked()||gTtsState==="quota")t="음성 상태: 오늘 Gemini TTS 무료 한도(일 10회)에 도달해 고품질 브라우저 음성("+ssSummary()+")으로 자동 전환됐습니다.";
+    else if(gTtsState==="ok")t="음성 상태: Gemini AI 음성("+cfg.ttsModel+" · 무료 일 10회 제한)이 재생됩니다.";
+    else if(gTtsState==="fallback")t="음성 상태: Gemini 음성이 일시 응답하지 않아 고품질 브라우저 음성("+ssSummary()+")으로 자동 전환됐습니다.";
+    else t="음성 상태: Gemini AI 음성("+cfg.ttsModel+" · 무료 일 10회 제한)을 우선 사용합니다.";
   }else if(!("speechSynthesis" in window))t="음성 상태: 이 기기와 앱에서는 음성 재생을 지원하지 않습니다. 자막으로 진행됩니다.";
-  else if(ssState==="ok")t="음성 상태: 기기 내장 음성이 재생됩니다.";
+  else if(ssState==="ok")t="음성 상태: 고품질 브라우저 음성 재생 중 ("+ssSummary()+" · 무료 무제한)";
   else if(ssState.indexOf("err:")===0)t="음성 상태: 재생이 차단됐습니다 ("+ssState.slice(4)+"). 이 환경에서는 자막으로 진행됩니다.";
   else if(ssState==="wait")t="음성 상태: 재생을 요청했지만 반응이 없습니다. 무음 스위치와 음량을 확인해 주세요.";
-  else t="음성 상태: 기기 내장 음성을 사용합니다. 소리 테스트로 확인해 보세요.";
+  else t="음성 상태: 고품질 브라우저 음성 자동 선택 ("+ssSummary()+" · 무료 무제한). 소리 테스트로 확인해 보세요.";
   e.textContent=t;
 }
 function testSound(){
   ensureAudio();
   var line="Good morning! Welcome to the cosmetics lab. Can you hear me clearly?";
-  ssState="wait";gTtsState="";paintTts();
+  ssState="wait";if(!isGeminiTtsBlocked())gTtsState="";paintTts();
   speak(line,"airy",true);
   setTimeout(paintTts,2500);
 }
@@ -1239,14 +1300,13 @@ function speakChain(parts,voice,force,opts){
   if(opts.ambient){
     var info=ttsKey(joined,voice);
     if(ttsCache[info.k]){var ctx0=ensureAudio();if(ctx0){playBuffer(ctx0,ttsCache[info.k],opts.vol);return;}}
-    deviceSpeak(joined,opts.vol);return;
+    deviceSpeak(joined,opts.vol,voice);return;
   }
-  if(cfg.key&&cfg.ttsMode==="gemini"){
+  if(geminiTtsAllowed()){
     var ctx=ensureAudio();
-    if(!ctx){deviceSpeak(joined,opts.vol);return;}
+    if(!ctx){deviceSpeak(joined,opts.vol,voice);return;}
     var firstCached=!!ttsCache[ttsKey(list[0],voice).k];
     if(!firstCached)setSpeakBusy(true);
-    /* Start fetching all parts in parallel (pre-fetched parts resolve immediately from cache!) */
     var promises=list.map(function(t){return fetchGeminiTts(t,voice);});
     var playAt=function(idx){
       if(seq!==speakSeq)return;
@@ -1260,15 +1320,15 @@ function speakChain(parts,voice,force,opts){
         });
       },function(){
         if(seq!==speakSeq)return;
-        setSpeakBusy(false);gTtsState="fallback";paintTts();
-        deviceSpeak(list.slice(idx).join(" "),opts.vol);
+        setSpeakBusy(false);if(!isGeminiTtsBlocked())gTtsState="fallback";paintTts();
+        deviceSpeak(list.slice(idx).join(" "),opts.vol,voice);
       });
     };
     playAt(0);
     return;
   }
   setSpeakBusy(false);
-  deviceSpeak(joined,opts.vol);
+  deviceSpeak(joined,opts.vol,voice);
 }
 function speak(text,voice,force,opts){speakChain([text],voice,force,opts);}
 
@@ -2325,7 +2385,7 @@ if("speechSynthesis" in window){ssPick();try{speechSynthesis.addEventListener("v
 paintTts();
 $("cfgKey").value=cfg.key;
 cfgFillModels(PRESET_MODELS,false);
-if($("cfgTtsSel"))$("cfgTtsSel").value=cfg.ttsMode||"gemini";
+if($("cfgTtsSel"))$("cfgTtsSel").value=cfg.ttsMode||"device";
 cfgFillTtsModels(PRESET_TTS_MODELS);
 syncTtsUi();
 $("cfgEye").addEventListener("click",function(){
