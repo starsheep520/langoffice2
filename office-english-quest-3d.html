@@ -203,14 +203,23 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
 #cfgBox .tip{color:#5d6478}
 #cfgBox .tip.ok{color:var(--good);font-weight:500}
 #cfgBox .tip.err{color:var(--bad);font-weight:500}
-#settings h2{font-family:var(--display);font-size:18px;margin:0;color:var(--amber);font-weight:400}
+#settings h2,#schedule h2{font-family:var(--display);font-size:18px;margin:0;color:var(--amber);font-weight:400}
+#hud .clock{cursor:pointer;border-color:var(--amber);color:var(--amber)}
+.schit{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #d9d3c0}
+.schit:last-child{border-bottom:0}
+.schit .meta{font-size:12px;color:#5d6478}
+.badge{font-size:11px;font-weight:700;padding:2px 7px;border-radius:10px;white-space:nowrap}
+.badge.ok{background:#d7f2e3;color:#1f6f42}
+.badge.now{background:#fde4d8;color:#b23a25}
+.badge.mid{background:#fcefd2;color:#9a6212}
+.badge.wait{background:#e4e1d4;color:#5d6478}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
 <div id="app">
   <div id="hud">
-    <span class="clock" id="hudClock">DAY 1 08:40</span>
+    <button class="hbtn clock" id="hudClock" type="button" title="오늘 일정표 및 Day 선택">DAY 1 08:40</button>
     <span class="lv" id="hudLv">LV 1</span>
     <div class="xp" title="경험치"><i id="hudXp"></i></div>
     <button class="hbtn" id="btnReview" type="button">복습 0</button>
@@ -253,18 +262,20 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
     <div id="cfgSlotModal"></div>
   </section>
 
+  <section id="schedule" class="overlay hide">
+    <div class="dexhead"><h2>일정 · DAY 시뮬레이션</h2><button class="ghost" id="schClose" type="button">닫기</button></div>
+    <div id="schBody" style="display:flex;flex-direction:column;gap:12px"></div>
+  </section>
+
   <section id="title" class="overlay">
-    <h1>OFFICE ENGLISH QUEST 3D<small>사무실에서 마주치는 영어 상황을 대화 배틀로 연습합니다</small></h1>
+    <h1>OFFICE ENGLISH QUEST 3D<small>화장품 연구원의 하루를 3D 사무실·연구실 영어 시뮬레이션으로 훈련합니다</small></h1>
     <div class="box">
       <ul>
-        <li>바닥을 누르면 그곳으로 걸어가고, 화면을 끌면 주위를 둘러봅니다. 느낌표가 뜬 동료나 전화를 누르면 다가가 말을 겁니다.</li>
-        <li>반투명 조이스틱으로도 걸을 수 있습니다. 조이스틱 모서리의 ✥를 끌면 위치를 옮길 수 있습니다.</li>
-        <li>오른쪽 위 미니맵을 눌러도 이동합니다. 깜빡이는 점이 새 상황입니다. PC는 방향키로 걷고 돌 수 있습니다.</li>
-        <li>사무실 시계가 흐르고, 시간대에 맞는 상황이 무작위로 나타납니다. 오후 6시가 되면 문으로 퇴근해 다음 날로 넘어갑니다.</li>
-        <li>상대의 말에 영어로 답하면 AI가 판정하고 더 자연스러운 표현을 알려 줍니다.</li>
-        <li>PC는 말하기 버튼, 아이폰은 키보드의 마이크로 말해서 입력할 수 있습니다.</li>
-        <li>막히면 힌트로 선택지를 볼 수 있습니다.</li>
-        <li>내가 한 말과 교정 표현은 만화 카드로 남고, 잊을 때쯤 복습으로 다시 나옵니다.</li>
+        <li>바닥이나 미니맵을 누르거나 키보드(방향키·WASD)·조이스틱으로 이동합니다. 움직이는 동료나 울리는 전화를 눌러 대화를 시작하세요.</li>
+        <li>사무실 시계는 현실보다 10배 빠르게 흐릅니다. 상단 시계를 누르면 오늘의 일정표 확인과 다음 일정 이동, Day 전환이 가능합니다.</li>
+        <li>대화 중에는 흐름이 끊기지 않고 쭉 이어지며, 대화가 끝나면 턴별 교정·모범 표현·피드백을 한꺼번에 정리해 드립니다.</li>
+        <li>하루의 모든 상황을 우수한 성적(평균 2.4/3.0 이상)으로 완수하면 새로운 상황이 펼쳐지는 다음 Day 시뮬레이션이 열립니다.</li>
+        <li>Gemini API 키를 넣으면 AI 판정과 캐릭터별 Gemini AI 음성이 켜집니다. PC는 말하기 버튼, 아이폰은 키보드 마이크로 말하세요.</li>
       </ul>
     </div>
     <button class="cta" id="btnStart" type="button">출근하기</button>
@@ -278,9 +289,16 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
           <input id="cfgKey" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Google AI Studio에서 받은 키">
           <button class="ghost" id="cfgEye" type="button" aria-label="API 키 표시 전환">보기</button>
         </div>
-        <label for="cfgModelSel">모델 선택</label>
-        <select id="cfgModelSel" aria-label="Gemini 모델 선택"></select>
-        <input id="cfgModel" class="hide" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="모델 ID 직접 입력 (예: gemini-2.5-flash)" aria-label="모델 ID 직접 입력">
+        <label for="cfgModelSel">판정 모델</label>
+        <select id="cfgModelSel" aria-label="Gemini 판정 모델 선택"></select>
+        <input id="cfgModel" class="hide" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="모델 ID 직접 입력 (예: gemini-3.1-flash-lite)" aria-label="모델 ID 직접 입력">
+        <label for="cfgTtsSel">음성(TTS) 방식</label>
+        <select id="cfgTtsSel" aria-label="음성 엔진 선택">
+          <option value="gemini">Gemini AI 음성 (권장 · 실패 시 기기 음성)</option>
+          <option value="device">기기 내장 음성만 사용 (API 절약)</option>
+        </select>
+        <label for="cfgTtsModelSel" id="cfgTtsModelLbl">Gemini 음성 모델</label>
+        <select id="cfgTtsModelSel" aria-label="Gemini 음성 모델 선택"></select>
         <div class="row"><button class="ghost" id="cfgSave" type="button">저장하고 연결 테스트</button><button class="ghost" id="cfgListBtn" type="button">모델 목록 불러오기</button></div>
         <div class="tip" id="cfgInfo">키는 이 기기의 브라우저에만 저장되고, 판정할 때 Google로만 전송됩니다.</div>
       </div>
@@ -470,7 +488,7 @@ var SCENARIOS=[
           {t:"Maybe end of this month. I will tell you result.",s:2,why:"통합니다. by the end of this month, the results처럼 전치사와 관사, 복수형을 챙겨 보세요."},
           {t:"I don't know yet.",s:1,why:"모른다고만 하면 신뢰를 주기 어렵습니다. 대략적인 계획이라도 말해야 합니다."}]}
   ]},
- {id:"call_partner",title:"내 자리 전화: 해외 고객사의 시험 결과 문의",npc:"DAVID CHEN",role:"해외 고객사 연구 담당 (전화)",ch:"myphone",voice:"buttery",from:780,to:1080,
+ {id:"call_partner",day:2,title:"내 자리 전화: 해외 고객사의 시험 결과 문의",npc:"DAVID CHEN",role:"해외 고객사 연구 담당 (전화)",ch:"myphone",voice:"buttery",from:750,to:1020,
   scene:"A business phone call to the learner's own desk. The learner is a cosmetics researcher who develops skincare technology. An R&D contact at an overseas client, Orvella Skincare, calls to ask about test results for a new moisturizer formula.",
   intro:["따르릉! 내 자리 전화가 울린다.","해외 고객사에서 새 보습 제형의 시험 결과를 묻는 전화다. 수치와 함께 말해 보자."],
   turns:[
@@ -494,7 +512,212 @@ var SCENARIOS=[
     opts:[{t:"We should be able to ship them by next Friday. I'll let you know right away if anything changes.",s:3,why:"일정과 변동 시 대응을 함께 말해 신뢰를 줍니다."},
           {t:"Next Friday we will send. If change, I tell you.",s:2,why:"통합니다. If anything changes, I'll let you know로 다듬어 보세요."},
           {t:"Next Friday maybe.",s:1,why:"maybe만 붙이면 불확실하게 들립니다. should be able to로 예상임을 표현합니다."}]}
+  ]},
+ {id:"formulation_meeting",day:2,title:"제형 평가 미팅",npc:"DIANE",role:"팀장",ch:"diane",voice:"rounded",from:520,to:700,
+  scene:"Morning formulation evaluation meeting with the R&D team lead. The cosmetics researcher reviews viscosity, pH, stability, and emulsifier adjustment for a new barrier cream.",
+  intro:["팀장 Diane과 신규 장벽 크림 제형 평가 미팅을 한다.","물성 수치와 개선 방향, 다음 배치 일정을 명확하게 공유해 보자."],
+  turns:[
+   {npc:"Let's review batch B-12 of the barrier cream. How did the initial specs look?",goal:"점도와 pH 같은 초기 물성 결과를 수치와 함께 보고하기",ack:"Solid numbers so far.",
+    key:"right on target",ko:"목표치에 딱 맞는",
+    opts:[{t:"The pH came out at 5.6 and the viscosity was around 35,000 centipoise, so both are right on target.",s:3,why:"pH와 점도 수치, 그리고 목표 부합 여부까지 한 문장으로 깔끔히 보고했습니다."},
+          {t:"pH is 5.6 and viscosity is 35,000. It is okay.",s:2,why:"수치는 좋지만 과거 시제 was와 right on target 같은 평가 표현을 넣으면 더 전문적입니다."},
+          {t:"Batch B-12 is good spec.",s:1,why:"구체적인 항목과 수치가 빠져 있습니다. 측정값과 기준 충족 여부를 함께 말해야 합니다."}]},
+   {npc:"How did it hold up in the high-temperature stability chamber?",goal:"고온 안정성 결과와 발견한 작은 변화 설명하기",ack:"Good catch.",
+    key:"hold up well",ko:"(시험 조건에서) 잘 버티다, 안정적이다",
+    opts:[{t:"It held up well at room temperature, though after four weeks at 45 degrees we noticed a slight drop in viscosity.",s:3,why:"상온과 45도 결과를 though로 대조해 핵심 이슈를 정확히 짚었습니다."},
+          {t:"Room temperature was fine, but 45 degree viscosity went down.",s:2,why:"내용이 분명합니다. at 45 degrees, a slight drop in viscosity처럼 다듬으면 자연스럽습니다."},
+          {t:"45 degree has problem.",s:1,why:"무엇이 어떻게 변했는지 구체적으로 설명해야 합니다."}]},
+   {npc:"What formula tweak do you recommend before we lock it in?",goal:"원료 비율 조정안과 그 이유를 제안하기",ack:"That makes sense.",
+    key:"increase the level by",ko:"함량을 ~만큼 높이다",
+    opts:[{t:"I recommend increasing the polymeric thickener by 0.2 percent, which should stabilize the viscosity without making it feel heavy.",s:3,why:"조정 성분, 비율, 기대 효과와 부작용 방지까지 논리적으로 제안했습니다."},
+          {t:"Let's add more thickener to fix viscosity.",s:2,why:"방향은 맞습니다. 얼마나 늘릴지와 사용감 영향을 덧붙이면 훨씬 설득력 있습니다."},
+          {t:"Change thickener please.",s:1,why:"명령조이고 구체적 근거가 없습니다. I recommend ~ing 형태를 써 보세요."}]},
+   {npc:"When can we evaluate the revised batch?",goal:"수정 배치 제조 및 재평가 일정을 제시하기",ack:"Great, put it on my calendar.",
+    key:"have it ready for review",ko:"검토할 수 있게 준비해 두다",
+    opts:[{t:"I'll make the revised batch this afternoon, so we can have it ready for sensory review by Thursday morning.",s:3,why:"실행 시점과 검토 가능 시점을 자연스럽게 연결했습니다."},
+          {t:"I will make today and check Thursday.",s:2,why:"의미는 통합니다. the revised batch, by Thursday처럼 목적어와 전치사를 챙겨 보세요."},
+          {t:"Maybe Thursday.",s:1,why:"언제 만들어서 무엇을 검토할지 구체적인 계획이 필요합니다."}]}
+  ]},
+ {id:"lab_schedule",day:2,title:"실험 장비 일정 조율",npc:"MINA",role:"같은 팀 동료",ch:"mina",voice:"airy",from:570,to:780,
+  scene:"In the cosmetics R&D lab. A teammate realizes both researchers need the rheometer and DLS analyzer at the same time and asks to coordinate the lab equipment schedule.",
+  intro:["실험실 앞에서 Mina가 장비 예약표를 보고 있다.","레오미터와 DLS 측정 일정이 겹쳤다. 서로 업무가 안 꼬이게 조율해 보자."],
+  turns:[
+   {npc:"Hey, I just saw we both booked the rheometer for ten o'clock. How long do you need it?",goal:"내 샘플 수와 예상 소요 시간을 말하기",ack:"Okay, that's not too long.",
+    key:"take about an hour",ko:"약 한 시간 걸리다",
+    opts:[{t:"I have four cream samples to measure, so it should take about an hour, including cleaning up.",s:3,why:"샘플 개수, 예상 시간, 세척 시간까지 구체적으로 알려 주어 조율이 쉬워집니다."},
+          {t:"I have four samples. Maybe one hour.",s:2,why:"핵심은 전달됩니다. it should take about an hour처럼 문장으로 이어 보세요."},
+          {t:"Long time. Four samples.",s:1,why:"대략 몇 분/몇 시간 걸리는지 구체적인 시간을 말해야 합니다."}]},
+   {npc:"My client deadline is at two, so I'm a bit tight on time. Could we swap slots?",goal:"상대 일정에 공감하고, 시간대 조정안 제안하기",ack:"Oh, that would be a huge help!",
+    key:"swap slots",ko:"예약 시간대를 맞바꾸다",
+    opts:[{t:"Sure, no problem! Since your deadline is tighter, why don't you take the ten o'clock slot and I'll go right after lunch?",s:3,why:"공감과 양보 이유, 대체 시간까지 완벽한 협업 화법입니다."},
+          {t:"Okay, you use at ten. I will use afternoon.",s:2,why:"뜻은 통합니다. why don't you take ~처럼 부드러운 제안 표현을 써 보세요."},
+          {t:"No, I booked first.",s:1,why:"단호히 거절하면 협업 분위기가 굳어집니다. 어렵더라도 이유와 대안을 함께 제시해야 합니다."}]},
+   {npc:"What about the DLS analyzer? Are you running particle size tests today too?",goal:"DLS 사용 계획과 협업/공유 가능 여부 말하기",ack:"Good to know.",
+    key:"run a quick check",ko:"간단히 측정/확인해 보다",
+    opts:[{t:"Yes, I just need to run a quick check on two emulsions around three, so it'll be free all morning.",s:3,why:"사용 시점, 분량, 비어 있는 시간대까지 상대 입장에서 필요한 정보를 다 줬습니다."},
+          {t:"Yes, I will use DLS at three for two samples.",s:2,why:"명확합니다. 오전에는 비어 있다는 정보까지 덧붙이면 더 친절합니다."},
+          {t:"Yes, DLS also.",s:1,why:"언제 얼마나 쓸지 정보가 없어 일정 조율이 안 됩니다."}]},
+   {npc:"Thanks for being flexible. Want me to text you as soon as I'm done with the rheometer?",goal:"감사하게 수락하고 나도 진행 상황을 공유하겠다고 하기",ack:"Deal! See you in the lab.",
+    key:"as soon as you wrap up",ko:"마무리하시는 대로 바로",
+    opts:[{t:"That'd be great, thanks! Just ping me as soon as you wrap up, and I'll prep my samples in the meantime.",s:3,why:"수락과 기다리는 동안 할 일(in the meantime)까지 자연스럽게 이어 말했습니다."},
+          {t:"Yes, please message me when you finish.",s:2,why:"정확하고 공손합니다. in the meantime 같은 표현을 붙이면 더 원어민답습니다."},
+          {t:"Okay, text me.",s:1,why:"조금 퉁명스럽게 들립니다. That would be great, thanks!처럼 감사를 덧붙이세요."}]}
+  ]},
+ {id:"texture_feedback",day:2,title:"텍스처·사용감 피드백 조율",npc:"SORA",role:"디자인·상품기획 동료",ch:"sora",voice:"glassy",from:810,to:1080,
+  scene:"Office break area. A colleague from product planning shares sensory feedback that the new serum feels slightly tacky and asks how R&D can improve the skin feel without losing hydration.",
+  intro:["Sora가 신규 세럼 시제품의 사용감 피드백을 들고 찾아왔다.","보습력은 지키면서 끈적임을 줄이는 제형 개선 방안을 이해하기 쉽게 설명해 보자."],
+  turns:[
+   {npc:"Our team tested the new serum sample, and everyone loved the hydration, though a few people said it felt a bit tacky.",goal:"피드백에 감사하고, 어떤 성분이 원인인지 쉽게 설명하기",ack:"Ah, that makes total sense.",
+    key:"leave a tacky finish",ko:"끈적한 마무리를 남기다",
+    opts:[{t:"Thanks for the honest feedback! High glycerin levels can sometimes leave a tacky finish, especially in humid weather.",s:3,why:"긍정적으로 수용한 뒤 비전공자도 이해할 수 있게 원인을 설명했습니다."},
+          {t:"Thank you. Maybe glycerin makes it sticky.",s:2,why:"내용은 맞습니다. leave a tacky finish처럼 화장품 사용감 표현을 써 보세요."},
+          {t:"Hydration serum is always sticky.",s:1,why:"방어적으로 들립니다. 피드백을 수용하고 원인을 설명해야 협업이 풀립니다."}]},
+   {npc:"Can we make it absorb faster without losing that moisturizing effect?",goal:"보습력을 유지하면서 사용감을 개선할 방법을 제안하기",ack:"That sounds promising!",
+    key:"without sacrificing",ko:"~을 포기하지(잃지) 않으면서",
+    opts:[{t:"Definitely. We can lower the glycerin slightly and add a light emollient, so it absorbs faster without sacrificing hydration.",s:3,why:"구체적 처방 방향과 without sacrificing으로 핵심 조건 충족을 명확히 전했습니다."},
+          {t:"Yes, we can reduce glycerin and use light oil.",s:2,why:"좋습니다. absorbs faster, without sacrificing hydration을 붙이면 훨씬 설득력 있습니다."},
+          {t:"Maybe difficult, I will try.",s:1,why:"구체적 개선 방안이 없어 상대가 안심하기 어렵습니다."}]},
+   {npc:"Also, could we tone down the fragrance just a little?",goal:"향 조정 요청을 받아들이고 주의할 점(취/안정성)을 한마디 덧붙이기",ack:"Good point. I'll leave that to you.",
+    key:"tone down",ko:"(강도·향 등을) 낮추다, 줄이다",
+    opts:[{t:"Sure, we can cut the fragrance level in half, though we'll need to make sure it still masks the base odor.",s:3,why:"수용하면서도 원료 특유의 베이스 취(base odor) 차폐라는 연구원다운 포인트를 짚었습니다."},
+          {t:"Okay, I will put less fragrance.",s:2,why:"뜻은 통합니다. cut the fragrance level in half 또는 tone it down을 써 보세요."},
+          {t:"Fragrance is already low.",s:1,why:"요청을 바로 반박하기보다 조정 가능 여부와 체크포인트를 함께 말해야 합니다."}]},
+   {npc:"When could we do a quick blind test with the updated version?",goal:"블라인드 테스트 일정을 제안하고 참여 인원/방식 확인하기",ack:"Perfect, I'll round up the testers.",
+    key:"side-by-side comparison",ko:"나란히 비교하는 테스트",
+    opts:[{t:"How about next Tuesday afternoon? I'll prepare both the old and new versions so we can do a side-by-side comparison.",s:3,why:"구체적 시간 제안과 비교 테스트 방식까지 프로페셔널하게 제시했습니다."},
+          {t:"Next Tuesday is good for blind test.",s:2,why:"일정은 분명합니다. 기존 버전과 비교하자는 제안을 덧붙이면 더 좋습니다."},
+          {t:"Next week sometime.",s:1,why:"모호합니다. 구체적인 요일과 시간대를 먼저 제안하세요."}]}
+  ]},
+ {id:"expo_prep",day:3,title:"해외 전시회 부스 피치 리허설",npc:"JAKE",role:"옆 팀 동료",ch:"jake",voice:"buttery",from:520,to:700,
+  scene:"Morning before an international cosmetics trade show (in-cosmetics). A colleague helps the cosmetics researcher rehearse a concise pitch for their new ceramide encapsulation technology.",
+  intro:["다음 주 해외 화장품 전시회(in-cosmetics)를 앞두고 Jake와 부스 피치를 연습한다.","핵심 기술과 효능 수치를 바이어에게 짧고 인상 깊게 전해 보자."],
+  turns:[
+   {npc:"Imagine I'm a buyer walking past your booth. How would you introduce your new ceramide technology in one or two sentences?",goal:"신기술의 핵심 장점과 해결하는 문제를 1~2문장으로 소개하기",ack:"Ooh, that grabs my attention!",
+    key:"enhance skin barrier",ko:"피부 장벽을 강화하다",
+    opts:[{t:"We developed a liposome encapsulation technology that keeps ceramides stable at high concentrations and helps enhance the skin barrier.",s:3,why:"기술명, 장점(고함량 안정화), 소비자 효능(피부 장벽 강화)이 한 흐름으로 담겼습니다."},
+          {t:"This is new ceramide capsule. It is very stable and good for skin.",s:2,why:"내용은 통합니다. encapsulation technology, enhance the skin barrier로 격을 높여 보세요."},
+          {t:"Please see our ceramide.",s:1,why:"기술의 차별점과 효능이 전혀 드러나지 않습니다."}]},
+   {npc:"Nice! What's the biggest difference compared to conventional ceramide emulsions?",goal:"기존 제형 대비 가장 큰 차별점 말하기",ack:"That's a strong selling point.",
+    key:"compared to conventional",ko:"기존의 ~와 비교했을 때",
+    opts:[{t:"Compared to conventional emulsions, ours prevents recrystallization even during cold storage, so the texture stays smooth over time.",s:3,why:"비교 표현과 화장품 핵심 이슈(재결정 방지·저온 안정성)를 명확히 설명했습니다."},
+          {t:"Our ceramide does not make crystal in cold temperature.",s:2,why:"핵심 기술 포인트가 좋습니다. recrystallization, compared to conventional을 활용해 보세요."},
+          {t:"Ours is much better quality.",s:1,why:"'더 좋다'는 추상적입니다. 구체적으로 어떤 현상을 막아 주는지 말해야 합니다."}]},
+   {npc:"Do you have any clinical data to back that up?",goal:"인체적용시험/효능 데이터를 수치와 함께 제시하기",ack:"Impressive numbers.",
+    key:"back it up with data",ko:"데이터로 뒷받침하다",
+    opts:[{t:"Yes, in a four-week clinical study with thirty volunteers, transepidermal water loss dropped by twenty-five percent.",s:3,why:"기간, 피험자 수, 지표(TEWL), 개선율까지 신뢰감 있는 데이터 보고입니다."},
+          {t:"Yes, four weeks test showed water loss decreased 25 percent.",s:2,why:"수치가 좋습니다. clinical study, dropped by 25 percent로 다듬어 보세요."},
+          {t:"Yes, we have data in brochure.",s:1,why:"현장 바이어에게는 핵심 수치 한 가지를 입으로 바로 말해 줄 수 있어야 합니다."}]},
+   {npc:"What if a buyer asks for samples right on the spot?",goal:"샘플 발송 절차와 후속 미팅 제안을 자연스럽게 말하기",ack:"You're totally ready for the expo!",
+    key:"follow up right after",ko:"끝나자마자 바로 후속 연락하다",
+    opts:[{t:"I'll scan their badge, ask about their target formula type, and promise to ship tailored samples and follow up right after the show.",s:3,why:"현장 응대, 니즈 파악, 맞춤형 후속 조치까지 완벽한 전시회 세일즈 흐름입니다."},
+          {t:"I will get their business card and send samples later.",s:2,why:"기본은 맞습니다. 어떤 제형에 쓸지 먼저 묻고 전시 직후 팔로업하겠다고 덧붙여 보세요."},
+          {t:"I give sample.",s:1,why:"단답입니다. 후속 연락과 맞춤형 대응 과정을 문장으로 설명하세요."}]}
+  ]},
+ {id:"tech_review",day:3,title:"해외 신규 활성 원료 기술 검토",npc:"MINA",role:"같은 팀 동료",ch:"mina",voice:"airy",from:570,to:810,
+  scene:"In the R&D lab. Two cosmetics researchers evaluate a new botanical active ingredient proposed by an overseas supplier, checking efficacy, patch test safety, and cost-in-use.",
+  intro:["Mina가 해외 원료사에서 제안한 신규 식물성 활성 성분의 브로슈어를 검토 중이다.","효능·안전성·원가 측면에서 꼼꼼히 의견을 나눠 보자."],
+  turns:[
+   {npc:"Have you looked over the brochure for that new marine peptide active? What's your first impression?",goal:"원료에 대한 첫인상(장점과 확인할 점) 말하기",ack:"I noticed the exact same thing.",
+    key:"look promising",ko:"유망해 보이다, 기대되다",
+    opts:[{t:"The in-vitro anti-aging data looks promising, although I'd like to check whether it's stable at our target pH of 5.5.",s:3,why:"장점을 인정하면서 연구원으로서 꼭 확인해야 할 pH 안정성 조건을 짚었습니다."},
+          {t:"It looks good for anti-aging, but I worry about pH.",s:2,why:"핵심 의견이 잘 전달됩니다. looks promising, stable at our target pH로 다듬어 보세요."},
+          {t:"I read it. It is peptide.",s:1,why:"본인의 평가나 확인하고 싶은 기술적 포인트가 없습니다."}]},
+   {npc:"Did they include skin irritation or patch test data?",goal:"안전성 자료 유무와 추가로 요청할 자료 말하기",ack:"Definitely worth asking.",
+    key:"human patch test",ko:"피부 일차 자극 시험",
+    opts:[{t:"They only attached in-vitro safety results so far, so we should ask them for human patch test data before moving forward.",s:3,why:"현재 자료의 한계와 다음 단계 전 필수 요청 사항을 분명히 연결했습니다."},
+          {t:"No patch test data yet. We need to ask them.",s:2,why:"정확합니다. before moving forward 같은 조건을 붙이면 더 자연스럽습니다."},
+          {t:"I don't know safety.",s:1,why:"모른다고 끝내지 말고 어떤 자료가 비어 있고 무엇을 요청할지 말해야 합니다."}]},
+   {npc:"How does the price look if we use it at the recommended 2 percent?",goal:"원가 부담(cost-in-use) 평가와 대안 제시하기",ack:"Smart approach.",
+    key:"cost-in-use",ko:"실제 사용 함량 기준 원가",
+    opts:[{t:"At two percent, the cost-in-use is a bit over our budget, so maybe we can negotiate a lower price or test if one percent still works.",s:3,why:"예산 초과 여부와 단가 협상·저함량 효능 검증이라는 두 가지 대안을 제시했습니다."},
+          {t:"Two percent is too expensive. Maybe we use one percent.",s:2,why:"실용적인 의견입니다. cost-in-use, over our budget 표현을 써 보면 좋습니다."},
+          {t:"Very expensive.",s:1,why:"비싸다는 말 뒤에 어떻게 대응할지(협상 또는 함량 조정) 대안을 붙여야 합니다."}]},
+   {npc:"Should we set up a quick call with their technical rep next week?",goal:"화상 미팅 제안에 동의하고 미리 보낼 질문 목록 언급하기",ack:"Sounds like a plan. I'll draft the email.",
+    key:"send over our questions in advance",ko:"질문 사항을 미리 보내다",
+    opts:[{t:"Yes, let's do that. If we send over our questions in advance, the call will be much more productive.",s:3,why:"동의와 효율적인 미팅을 위한 사전 준비 제안까지 훌륭합니다."},
+          {t:"Yes, good idea. Let's send questions first.",s:2,why:"좋습니다. in advance, much more productive를 넣으면 비즈니스 영어다운 문장이 됩니다."},
+          {t:"Okay, call them.",s:1,why:"너무 짧고 명령조입니다. 이유나 준비 사항을 한 문장 덧붙여 보세요."}]}
+  ]},
+ {id:"call_cro",day:3,title:"내 자리 전화: 해외 임상시험기관 일정 조율",npc:"CLAIRE MARTIN",role:"해외 CRO 프로젝트 매니저 (전화)",ch:"myphone",voice:"rounded",from:690,to:960,
+  scene:"A business phone call to the cosmetics researcher's desk from Claire Martin, a project manager at a European clinical research organization (CRO), confirming a 4-week skin barrier clinical trial.",
+  intro:["따르릉! 해외 임상시험기관(CRO)에서 전화가 걸려 왔다.","인체적용시험 패널 수, 측정 항목, 최종 보고서 납기를 정확히 확인해 보자."],
+  turns:[
+   {npc:"Hello, this is Claire Martin calling from DermTest Europe. Am I speaking with the lead researcher for the moisturizer clinical trial?",goal:"본인 확인 후 연락 감사 인사 전하기",ack:"Wonderful, thank you.",
+    key:"This is she / Speaking.",ko:"네, 접니다.",
+    opts:[{t:"Yes, speaking. Thanks for reaching out, Ms. Martin. Is this about our four-week clinical protocol?",s:3,why:"전화 응대 정석 표현과 용건 확인을 자연스럽게 이어 갔습니다."},
+          {t:"Yes, I am the researcher. Thank you for calling.",s:2,why:"정중합니다. Speaking.과 함께 관련 안건을 먼저 언급하면 더욱 프로페셔널합니다."},
+          {t:"Yes, hello. Why did you call?",s:1,why:"Why did you call?은 다소 따지는 뉘앙스입니다. How can I help you?를 쓰세요."}]},
+   {npc:"Yes, we're ready to start recruitment. Could you confirm the panel size and the key measurements?",goal:"패널 수와 주요 측정 항목(TEWL, 보습 등)을 정확히 확인해 주기",ack:"Got it, I've noted that down.",
+    key:"transepidermal water loss",ko:"경표피수분손실량 (TEWL)",
+    opts:[{t:"Sure. We need thirty volunteers with dry skin, and the key endpoints are skin hydration and transepidermal water loss.",s:3,why:"피험자 수·피부 타입 조건·핵심 측정 지표를 명확하게 정리해 전달했습니다."},
+          {t:"Thirty people with dry skin, and please measure moisture and TEWL.",s:2,why:"내용이 잘 전달됩니다. volunteers, key endpoints 같은 임상 용어를 익혀 두면 좋습니다."},
+          {t:"30 people. Moisture test.",s:1,why:"조건과 추가 측정 항목이 빠져 있고 문장이 완성되지 않았습니다."}]},
+   {npc:"Our standard timeline is six weeks for the final report after the study ends. Does that work for your launch?",goal:"출시 일정 때문에 보고서를 조금 앞당길 수 있는지 정중히 요청하기",ack:"Let me check with our biostatistics team.",
+    key:"expedite the report",ko:"보고서 발행 일정을 앞당기다",
+    opts:[{t:"Actually, our launch schedule is quite tight. Would it be possible to expedite the final report, or at least share a summary earlier?",s:3,why:"배경 설명 후 정중한 요청과 차선책(요약본 선공유)까지 제시한 최고의 협상 문장입니다."},
+          {t:"Six weeks is too late. Can you send it in four weeks?",s:2,why:"요청은 분명합니다. Would it be possible to ~처럼 완곡한 표현과 요약본 대안을 더해 보세요."},
+          {t:"No, too slow. Hurry up.",s:1,why:"Hurry up은 비즈니스에서 매우 무례합니다. tight schedule과 Would it be possible을 쓰세요."}]},
+   {npc:"I'll confirm the revised schedule and email you the updated quotation by tomorrow.",goal:"감사 인사하고 확인 후 바로 회신하겠다고 마무리하기",ack:"My pleasure. Have a great rest of your day!",
+    key:"review it right away",ko:"받는 대로 바로 검토하다",
+    opts:[{t:"Thank you so much, Claire. I'll review it right away and get back to you as soon as I receive it.",s:3,why:"감사, 신속한 검토 약속, 회신 의사까지 완벽한 통화 마무리입니다."},
+          {t:"Thank you. I will check email tomorrow.",s:2,why:"무난합니다. get back to you as soon as ~를 붙이면 훨씬 매끄럽습니다."},
+          {t:"Okay, send me.",s:1,why:"감사 인사가 빠졌고 명령조입니다. Thank you, I'll review it right away라고 하세요."}]}
+  ]},
+ {id:"expo_qa",day:3,title:"전시회 바이어 Q&A 롤플레이",npc:"SORA",role:"전시회 바이어 역할 (연습)",ch:"sora",voice:"glassy",from:780,to:1050,
+  scene:"Mock Q&A roleplay with a colleague pretending to be a European clean-beauty buyer at an international cosmetics exhibition, asking about natural origin index, vegan status, and customization.",
+  intro:["Sora가 유럽 클린 뷰티 바이어 역할을 맡아 돌발 질문을 던진다.","천연 유래 지수, 비건 여부, 맞춤형 처방 대응까지 침착하게 답해 보자."],
+  turns:[
+   {npc:"Hi there! European consumers care a lot about clean beauty. What's the natural origin index of this cream?",goal:"ISO 16128 기준 천연 유래 지수와 클린 뷰티 기준 충족 여부 답하기",ack:"That's a great number for our market.",
+    key:"natural origin index",ko:"천연 유래 지수",
+    opts:[{t:"It has a natural origin index of 94 percent according to ISO 16128, and it's completely free of silicones and parabens.",s:3,why:"국제 기준(ISO 16128), 수치, 배제 성분까지 바이어가 원하는 핵심을 정확히 짚었습니다."},
+          {t:"It is 94 percent natural and no silicone.",s:2,why:"내용은 맞습니다. natural origin index, free of silicones 표현을 쓰면 훨씬 전문적입니다."},
+          {t:"Very natural cream.",s:1,why:"해외 바이어에게는 추상적 표현 대신 정확한 퍼센트와 기준을 제시해야 합니다."}]},
+   {npc:"Is the formula vegan-friendly, and can you provide supporting documentation?",goal:"비건 여부와 증빙 서류 제공 가능 여부를 안내하기",ack:"That makes our regulatory check much easier.",
+    key:"supporting documentation",ko:"증빙 서류",
+    opts:[{t:"Yes, it's 100 percent vegan with no animal-derived ingredients, and we can provide all supporting documentation upon request.",s:3,why:"비건 확인, 동물 유래 원료 미사용 명시, 서류 지원까지 신뢰감을 줍니다."},
+          {t:"Yes, it is vegan and we have documents.",s:2,why:"정확합니다. no animal-derived ingredients, upon request를 덧붙여 보세요."},
+          {t:"Yes, maybe vegan.",s:1,why:"인증·규제 질문에 maybe는 치명적입니다. 확실히 답하거나 확인 후 안내하겠다고 해야 합니다."}]},
+   {npc:"We'd love a lighter version for summer. Is it possible to customize the texture?",goal:"커스터마이징 가능 여부와 예상 샘플 제작 기간 말하기",ack:"Two weeks is super fast!",
+    key:"tailor the formula to",ko:"~에 맞게 처방을 맞춤 조정하다",
+    opts:[{t:"Absolutely! We can tailor the formula to a lighter gel-cream texture and send you lab samples within two weeks.",s:3,why:"긍정적 대응, 구체적 제형 제안(gel-cream), 납기까지 깔끔합니다."},
+          {t:"Yes, we can change texture lighter in two weeks.",s:2,why:"뜻은 통합니다. tailor the formula to ~로 표현하면 훨씬 세련됩니다."},
+          {t:"We only have this one.",s:1,why:"가능성을 바로 닫기보다 맞춤 대응 가능 여부나 대안을 제시해야 합니다."}]},
+   {npc:"Could you also share the MOQ and lead time by email?",goal:"영업팀과 연계해 정확한 견적·리드타임을 안내하겠다고 마무리하기",ack:"Awesome, I'll drop you my card!",
+    key:"loop in our sales team",ko:"영업팀을 (이메일/논의에) 함께 포함하다",
+    opts:[{t:"Of course. I'll loop in our sales team and send you the technical sheet along with MOQ and lead time by Monday.",s:3,why:"연구원 역할을 지키면서 영업팀 연계, 기술자료 동봉, 회신 기한까지 완벽하게 정리했습니다."},
+          {t:"Yes, I will ask sales team and email you.",s:2,why:"좋습니다. loop in our sales team과 언제까지 보낼지 기한을 넣어 보세요."},
+          {t:"I don't know price, ask sales.",s:1,why:"책임을 떠넘기는 느낌을 줍니다. 내가 영업팀을 연결해 함께 회신하겠다고 말하세요."}]}
+  ]},
+ {id:"milestone_review",day:3,title:"분기 R&D 마일스톤 & 스케일업 보고",npc:"DIANE",role:"팀장",ch:"diane",voice:"rounded",from:840,to:1080,
+  scene:"End-of-quarter R&D review with the team lead. The cosmetics researcher reports a viscosity gap found during pilot scale-up, explains the homogenizing adjustment, and aligns on the launch timeline.",
+  intro:["팀장 Diane과 분기 R&D 마일스톤 및 파일럿 스케일업 결과를 점검한다.","스케일업 이슈의 원인, 해결책, 일정 영향까지 연구원답게 보고해 보자."],
+  turns:[
+   {npc:"Thanks for coming in. How did the first pilot batch go at the factory?",goal:"파일럿 배치 전반 결과와 발견한 차이점 한 가지를 두괄식으로 보고하기",ack:"Okay, let's dig into that.",
+    key:"scale-up",ko:"양산 확대, 스케일업",
+    opts:[{t:"Overall the scale-up went smoothly, except the viscosity came out about fifteen percent lower than our lab batch.",s:3,why:"전체 평가와 핵심 편차 수치를 except로 깔끔하게 대비해 보고했습니다."},
+          {t:"Pilot batch was okay, but viscosity was lower than lab.",s:2,why:"두괄식 보고가 좋습니다. 몇 퍼센트 낮았는지 수치를 덧붙이면 더 정확합니다."},
+          {t:"Factory batch has viscosity issue.",s:1,why:"어느 방향(높은지/낮은지)으로 얼마나 차이가 났는지 구체적으로 말해야 합니다."}]},
+   {npc:"What do you think caused the drop in viscosity?",goal:"추정 원인(교반 속도/냉각 속도 등)과 확인 계획을 말하기",ack:"That's a very common scale-up issue.",
+    key:"cooling rate",ko:"냉각 속도",
+    opts:[{t:"It seems the homogenizing shear was stronger and the cooling rate was slower in the larger tank, so we're running a quick verification test.",s:3,why:"전단력(shear)과 냉각 속도라는 스케일업 핵심 원인과 검증 조치를 조리 있게 설명했습니다."},
+          {t:"Maybe mixing was too strong and cooling was slow.",s:2,why:"원인 파악이 정확합니다. It seems ~, homogenizing shear, cooling rate를 써 보세요."},
+          {t:"Machine is different from lab.",s:1,why:"너무 막연합니다. 어떤 공정 변수(교반·온도·냉각)가 달랐는지 짚어야 합니다."}]},
+   {npc:"Will this affect our launch timeline next month?",goal:"출시 일정 영향 여부와 버퍼/대책을 명확히 답하기",ack:"That's a relief.",
+    key:"stay on track",ko:"예정대로 순조롭게 진행되다",
+    opts:[{t:"We should still stay on track as long as next week's second pilot batch meets the spec, since we built in a one-week buffer.",s:3,why:"조건(as long as)과 근거(one-week buffer)를 함께 제시해 팀장을 안심시켰습니다."},
+          {t:"No problem if next week test is okay.",s:2,why:"의미는 통합니다. stay on track, meets the spec으로 비즈니스 보고답게 다듬어 보세요."},
+          {t:"I hope no delay.",s:1,why:"막연한 희망 대신 현재 버퍼와 검증 일정 근거를 말해야 합니다."}]},
+   {npc:"Is there any support you need from me to wrap this up?",goal:"필요한 지원 한 가지를 구체적이고 정중하게 요청하기",ack:"Consider it done. Great work this quarter!",
+    key:"sign off on",ko:"~을 최종 승인하다",
+    opts:[{t:"Yes, if you could sign off on the extra pilot tank booking by Friday, that would help us keep everything on schedule.",s:3,why:"필요한 승인 사항, 기한, 기대 효과를 한 문장으로 매끄럽게 요청했습니다."},
+          {t:"Please approve next week pilot booking.",s:2,why:"요청이 명확합니다. if you could sign off on ~처럼 공손한 조건절을 써 보세요."},
+          {t:"No, I will do alone.",s:1,why:"지원이 필요 없더라도 '현재는 충분하고 변동 시 요청드리겠다'처럼 부드럽게 답하는 게 좋습니다."}]}
   ]}
+];
+var EPISODES=[
+  {day:1,name:"DAY 1 · 오피스 & 원료사 기본",desc:"출근 인사, 어제 일, 원료사 샘플 전화, 스몰톡, 팀장 보고"},
+  {day:2,name:"DAY 2 · 제형 평가 & 실험 조율",desc:"제형 평가 미팅, 실험 장비 조율, 대신 받은 전화, 고객사 문의, 텍스처 피드백"},
+  {day:3,name:"DAY 3 · 글로벌 학회 & 해외 협업",desc:"전시회 피치, 신규 활성 원료 검토, 해외 CRO 임상 전화, 바이어 Q&A, 스케일업 보고"}
 ];
 var OBJ_TEXT={
   "1":["DLS(Dynamic Light Scattering), 입도 분석기다.","\"I measured the particle size by DLS.\" (DLS로 입자 크기를 측정했어요.)"],
@@ -522,15 +745,18 @@ var OBJ_TEXT={
   d:["아직 퇴근 시간이 아니다!","\"I can't leave yet.\" (아직 못 가.)"],
   w:["창밖으로 도시가 보인다.","\"What a view!\" (전망 좋다!)"]
 };
-/* Who stands where. A scenario attaches to one of these by its ch field. */
+/* Who stands where. Standing colleagues patrol natural zones in the office/lab. */
 var NPCS=[
-  {id:"mina",name:"Mina",x:7,y:10,dir:"left",idle:["MINA: Sorry, I'm in the middle of something.","Mina는 지금 바쁘다. 시간이 지나면 다시 와 보자."]},
-  {id:"jake",name:"Jake",x:9,y:3,dir:"down",idle:["JAKE: Catch you later!","Jake는 지금 딱히 할 얘기가 없는 것 같다."]},
-  {id:"sora",name:"Sora",x:4,y:9,dir:"right",idle:["SORA: I'm swamped right now. Talk later?","Sora는 일에 파묻혀 있다. swamped는 일이 몰려 정신없다는 뜻이다."]},
-  {id:"diane",name:"Diane",x:10,y:8,dir:"left",idle:["DIANE: Sorry, I'm tied up right now.","팀장님은 오후에 시간이 난다."]},
+  {id:"mina",name:"Mina",x:7,y:10,dir:"left",voice:"airy",zone:[6,15,6,10],calls:["Hey! Got a quick sec?","Hi there! Over here!","Excuse me, can we talk?"],
+   idle:["MINA: Sorry, I'm in the middle of something.","Mina는 지금 바쁘다. 시간이 지나면 다시 와 보자."]},
+  {id:"jake",name:"Jake",x:9,y:3,dir:"down",voice:"buttery",zone:[5,11,3,6],calls:["Hey! Over here!","Got a minute?","Hey, come grab a coffee!"],
+   idle:["JAKE: Catch you later!","Jake는 지금 딱히 할 얘기가 없는 것 같다."]},
+  {id:"sora",name:"Sora",x:4,y:9,dir:"right",voice:"glassy",zone:[4,7,8,10],calls:["Hey! Got a moment?","Over here! Quick question!","Hi, can we chat for a sec?"],
+   idle:["SORA: I'm swamped right now. Talk later?","Sora는 일에 파묻혀 있다. swamped는 일이 몰려 정신없다는 뜻이다."]},
+  {id:"diane",name:"Diane",x:10,y:8,dir:"left",voice:"rounded",zone:[9,15,6,10],calls:["Do you have a minute?","Could you step over here?","Let's have a quick word."],
+   idle:["DIANE: Sorry, I'm tied up right now.","팀장님은 일정 시간에 만날 수 있다."]},
   {id:"phone",name:"전화",x:7,y:6,obj:true,idle:["Jake 자리의 전화기는 조용하다."]},
-  {id:"myphone",name:"내 전화",x:7,y:4,obj:true,mine:true,chance:0.55,idle:["내 자리다. 가끔 이 전화로 외부 전화가 걸려 온다.","\"I'll be at my desk if you need me.\" (필요하면 제 자리에 있을게요.)"]}
-,
+  {id:"myphone",name:"내 전화",x:7,y:4,obj:true,mine:true,idle:["내 자리다. 일정 시간대에 외부 전화가 걸려 온다.","\"I'll be at my desk if you need me.\" (필요하면 제 자리에 있을게요.)"]},
   /* Colleagues at their desks: 8 of the 10 seats are taken. The two empty chairs are mine and Jake's. */
   {id:"leo",name:"Leo",x:2,y:5,sit:true,idle:["LEO: I'm on a call. Give me a sec.","통화 중이니 잠깐만 기다려 달라는 말이다."]},
   {id:"hana",name:"Hana",x:3,y:5,sit:true,idle:["HANA: I'm buried in emails this morning.","buried in은 ~에 파묻혀 있다는 뜻이다."]},
@@ -541,23 +767,61 @@ var NPCS=[
   {id:"noah",name:"Noah",x:2,y:9,sit:true,idle:["NOAH: My screen just froze. I'll have to restart.","freeze는 화면이 멈춘다는 뜻이다."]},
   {id:"ivy",name:"Ivy",x:3,y:9,sit:true,idle:["IVY: Let me know if you need a hand with the batch.","need a hand는 도움이 필요하다는 뜻이다."]}
 ];
+NPCS.forEach(function(n){n.hx=n.x;n.hy=n.y;n.fx=n.x;n.fy=n.y;n.px=n.x;n.py=n.y;n.moving=false;n.mt=0;n.wait=2500+Math.random()*3500;n.callText="";n.callUntil=0;});
 var EMPTY_SEATS=[[7,5],[7,7]];
 function isPhone(ch){return ch==="phone"||ch==="myphone";}
-/* Office hours for each scenario, in minutes from midnight. New scenarios carry from/to themselves. */
-var HOURS={morning:[510,630],yesterday:[510,720],smalltalk:[660,900],phone:[600,1020],issue:[780,1080]};
-SCENARIOS.forEach(function(s){if(s.from==null){var w=HOURS[s.id]||[510,1080];s.from=w[0];s.to=w[1];}});
-var DAY_START=520,EOD=1080;
+/* Office hours & Day Episode assignment for legacy scenarios */
+var HOURS={morning:[510,660],yesterday:[520,750],call_supplier:[570,870],smalltalk:[660,930],issue:[780,1080],phone:[660,930]};
+var DAY_MAP={morning:1,yesterday:1,call_supplier:1,smalltalk:1,issue:1,phone:2};
+SCENARIOS.forEach(function(s){
+  if(s.day==null)s.day=DAY_MAP[s.id]||1;
+  if(HOURS[s.id]){s.from=HOURS[s.id][0];s.to=HOURS[s.id][1];}
+  else if(s.from==null){s.from=520;s.to=1080;}
+});
+var DAY_START=520,EOD=1080,EXCELLENT_AVG=2.4;
 var LEVELS=["신입","주니어","대리","과장","팀장","임원"];
 
-/* ---------- save ---------- */
+/* ---------- save & day simulation state ---------- */
 var SAVE_KEY="officeEnglishQuest3d.v1";
-var save={xp:0,cleared:{},dex:{},sound:true,done:false,cards:[],day:1,min:520,joy:null};
-function loadSave(){try{var s=JSON.parse(localStorage.getItem(SAVE_KEY)||"null");if(s&&typeof s==="object"){for(var k in save){if(s[k]!=null)save[k]=s[k];}return true;}}catch(e){}return false;}
+var save={xp:0,cleared:{},dex:{},sound:true,done:false,cards:[],day:1,min:520,joy:null,ep:1,unlockedEp:1,dayRun:{},excellentEp:{}};
+function loadSave(){
+  try{var s=JSON.parse(localStorage.getItem(SAVE_KEY)||"null");
+    if(s&&typeof s==="object"){
+      for(var k in save){if(s[k]!=null)save[k]=s[k];}
+      save.ep=clamp(save.ep|0||1,1,EPISODES.length);
+      save.unlockedEp=clamp(Math.max(save.unlockedEp|0||1,save.ep),1,EPISODES.length);
+      if(!save.dayRun||typeof save.dayRun!=="object")save.dayRun={};
+      if(!save.excellentEp||typeof save.excellentEp!=="object")save.excellentEp={};
+      return true;
+    }}catch(e){}
+  return false;
+}
 function writeSave(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(save));}catch(e){}}
 function level(){return 1+Math.floor(save.xp/150);}
 function clearedCount(){var n=0;SCENARIOS.forEach(function(s){if(save.cleared[s.id])n++;});return n;}
+function epScenarios(ep){ep=ep||save.ep;return SCENARIOS.filter(function(s){return s.day===ep;});}
+function epStats(ep){
+  var list=epScenarios(ep),done=0,sum=0,minStars=3,excCount=0;
+  list.forEach(function(s){
+    var r=save.dayRun[s.id];
+    if(r){done++;sum+=r.avg;if(r.stars<minStars)minStars=r.stars;if(r.avg>=EXCELLENT_AVG)excCount++;}
+  });
+  var avg=done?(sum/done):0;
+  var allDone=list.length>0&&done===list.length;
+  var excellent=allDone&&avg>=EXCELLENT_AVG&&minStars>=2;
+  return {total:list.length,done:done,avg:avg,allDone:allDone,excellent:excellent,excCount:excCount};
+}
+function nextPendingScenario(){
+  var list=epScenarios(save.ep).filter(function(s){var r=save.dayRun[s.id];return !r||r.avg<EXCELLENT_AVG;});
+  list.sort(function(a,b){return a.from-b.from;});
+  for(var i=0;i<list.length;i++){if(list[i].from>save.min)return list[i];}
+  return null;
+}
 function clockText(m){var hh=Math.floor(m/60),mm=m%60;return (hh<10?"0":"")+hh+":"+(mm<10?"0":"")+mm;}
-function paintClock(){$("hudClock").textContent="D"+save.day+" "+clockText(save.min);}
+function paintClock(){
+  var st=epStats(save.ep);
+  $("hudClock").textContent="DAY "+save.ep+" "+clockText(save.min)+" ("+st.done+"/"+st.total+")";
+}
 function paintAiBtn(){
   var b=$("btnAi");if(!b)return;
   var on=aiUsable();
@@ -577,12 +841,14 @@ function updateHud(){
 /* ---------- platform capabilities (all optional) ---------- */
 var AI=null,aiBlocked=false,DICT=null,TTS=null,listening=false,dictBase="";
 function aiUsable(){return !!AI&&!aiBlocked;}
-function canSpeak(){return !!TTS||("speechSynthesis" in window);}
-/* ---------- standalone adapters: Gemini API, browser speech ---------- */
-var CFG_KEY="officeEnglishQuest.cfg",DEFAULT_MODEL="gemini-3.1-flash-lite";
+function canSpeak(){return !!(cfg.key&&cfg.ttsMode==="gemini")||("speechSynthesis" in window);}
+/* ---------- standalone adapters: Gemini API, Gemini TTS, Web Audio SFX ---------- */
+var CFG_KEY="officeEnglishQuest.cfg",DEFAULT_MODEL="gemini-3.1-flash-lite",DEFAULT_TTS_MODEL="gemini-2.5-flash-preview-tts";
 var PRESET_MODELS=["gemini-3.1-flash-lite","gemini-3.8-flash","gemini-flash-latest"];
-var cfg={key:"",model:DEFAULT_MODEL};
-try{var c0=JSON.parse(localStorage.getItem(CFG_KEY)||"null");if(c0){cfg.key=c0.key||"";cfg.model=c0.model||cfg.model;}}catch(e){}
+var PRESET_TTS_MODELS=["gemini-2.5-flash-preview-tts","gemini-3.8-flash-lite-tts","gemini-3.8-flash-tts"];
+var GEMINI_VOICES={airy:"Aoede",buttery:"Puck",glassy:"Leda",rounded:"Kore",male_pro:"Charon"};
+var cfg={key:"",model:DEFAULT_MODEL,ttsMode:"gemini",ttsModel:DEFAULT_TTS_MODEL};
+try{var c0=JSON.parse(localStorage.getItem(CFG_KEY)||"null");if(c0){cfg.key=c0.key||"";cfg.model=c0.model||cfg.model;if(c0.ttsMode)cfg.ttsMode=c0.ttsMode;if(c0.ttsModel)cfg.ttsModel=c0.ttsModel;}}catch(e){}
 var GAPI="https://generativelanguage.googleapis.com/v1beta/";
 var JUDGE_SCHEMA={type:"OBJECT",properties:{score:{type:"INTEGER"},reaction:{type:"STRING"},better:{type:"STRING"},feedback:{type:"STRING"}},required:["score","reaction","better","feedback"]};
 function gerr(r,j){
@@ -633,6 +899,104 @@ function gemini(prompt,opts){
     throw e;
   });
 }
+/* Web Audio SFX & Gemini TTS playback */
+var audioCtx=null,ttsSrc=null,ttsCache={},ttsKeys=[],speakSeq=0,gTtsState="";
+function ensureAudio(){
+  try{
+    var AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
+    if(!audioCtx)audioCtx=new AC();
+    if(audioCtx.state==="suspended")audioCtx.resume().catch(function(){});
+    return audioCtx;
+  }catch(e){return null;}
+}
+function playPhoneRing(vol){
+  if(!save.sound)return;
+  var ctx=ensureAudio();if(!ctx||ctx.state==="suspended")return;
+  var now=ctx.currentTime,v=clamp(vol==null?0.35:vol,0.06,0.45);
+  /* Classic dual-tone office telephone trill: 440Hz + 480Hz modulated at 20Hz, two bursts */
+  [[0,0.42],[0.56,0.42]].forEach(function(b){
+    var t0=now+b[0],dur=b[1];
+    var o1=ctx.createOscillator(),o2=ctx.createOscillator(),lfo=ctx.createOscillator();
+    var lfoG=ctx.createGain(),g=ctx.createGain();
+    o1.frequency.value=440;o2.frequency.value=480;lfo.frequency.value=20;
+    lfoG.gain.value=v*0.45;
+    g.gain.setValueAtTime(0.0001,t0);
+    g.gain.linearRampToValueAtTime(v*0.55,t0+0.02);
+    g.gain.setValueAtTime(v*0.55,t0+dur-0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001,t0+dur);
+    lfo.connect(lfoG);lfoG.connect(g.gain);
+    o1.connect(g);o2.connect(g);g.connect(ctx.destination);
+    o1.start(t0);o2.start(t0);lfo.start(t0);
+    o1.stop(t0+dur+0.02);o2.stop(t0+dur+0.02);lfo.stop(t0+dur+0.02);
+  });
+}
+function playCallChime(vol){
+  if(!save.sound)return;
+  var ctx=ensureAudio();if(!ctx||ctx.state==="suspended")return;
+  var now=ctx.currentTime,v=clamp(vol==null?0.18:vol,0.04,0.22);
+  [[523.25,0,0.14],[659.25,0.11,0.18]].forEach(function(n){
+    var o=ctx.createOscillator(),g=ctx.createGain();
+    o.type="triangle";o.frequency.value=n[0];
+    g.gain.setValueAtTime(0.0001,now+n[1]);
+    g.gain.linearRampToValueAtTime(v,now+n[1]+0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001,now+n[1]+n[2]);
+    o.connect(g);g.connect(ctx.destination);
+    o.start(now+n[1]);o.stop(now+n[1]+n[2]+0.02);
+  });
+}
+function b64ToBytes(b64){
+  var bin=atob(b64),out=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);
+  return out;
+}
+function decodeGeminiAudio(ctx,b64,mime){
+  var bytes=b64ToBytes(b64);
+  if(!mime||/pcm|L16/i.test(mime)){
+    var rm=/rate=(\d+)/i.exec(mime||""),rate=rm?parseInt(rm[1],10):24000;
+    var n=Math.floor(bytes.length/2),buf=ctx.createBuffer(1,n,rate),ch=buf.getChannelData(0);
+    var dv=new DataView(bytes.buffer,bytes.byteOffset,n*2);
+    for(var i=0;i<n;i++)ch[i]=dv.getInt16(i*2,true)/32768;
+    return Promise.resolve(buf);
+  }
+  return ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+}
+function playBuffer(ctx,buf,vol){
+  if(ttsSrc){try{ttsSrc.stop();}catch(e){}ttsSrc=null;}
+  var src=ctx.createBufferSource(),g=ctx.createGain();
+  src.buffer=buf;g.gain.value=clamp(vol==null?1:vol,0.1,1);
+  src.connect(g);g.connect(ctx.destination);
+  src.onended=function(){if(ttsSrc===src)ttsSrc=null;};
+  ttsSrc=src;src.start(0);
+}
+function cacheTts(k,buf){
+  if(!ttsCache[k]){ttsKeys.push(k);if(ttsKeys.length>45){delete ttsCache[ttsKeys.shift()];}}
+  ttsCache[k]=buf;
+}
+function geminiSpeak(text,voice,vol,seq){
+  var ctx=ensureAudio();if(!ctx)return Promise.reject({code:"no_audio"});
+  var vName=GEMINI_VOICES[voice]||"Kore";
+  var model=String(cfg.ttsModel||DEFAULT_TTS_MODEL).replace(/^models\//,"");
+  var ck=model+"|"+vName+"|"+text;
+  if(ttsCache[ck]){
+    if(seq!==speakSeq)return Promise.resolve();
+    gTtsState="ok";paintTts();playBuffer(ctx,ttsCache[ck],vol);return Promise.resolve();
+  }
+  return fetchJson(GAPI+"models/"+encodeURIComponent(model)+":generateContent",{method:"POST",
+    headers:{"Content-Type":"application/json","x-goog-api-key":cfg.key},
+    body:JSON.stringify({contents:[{role:"user",parts:[{text:"Read aloud naturally in English: "+text}]}],
+      generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:vName}}}}})},20000)
+  .then(function(j){
+    if(seq!==speakSeq)return;
+    var parts=(j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
+    var ad=null;for(var i=0;i<parts.length;i++){if(parts[i].inlineData&&parts[i].inlineData.data){ad=parts[i].inlineData;break;}}
+    if(!ad)throw {code:"empty",message:"오디오 응답 없음"};
+    return decodeGeminiAudio(ctx,ad.data,ad.mimeType||"audio/L16;codec=pcm;rate=24000").then(function(buf){
+      cacheTts(ck,buf);
+      if(seq!==speakSeq)return;
+      gTtsState="ok";paintTts();playBuffer(ctx,buf,vol);
+    });
+  });
+}
 function makeDict(){
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
   var r=null,cbP=null,cbF=null,cbS=null;
@@ -680,12 +1044,29 @@ function cfgFillModels(list,fromServer){
   if(seen[cur]){sel.value=cur;inp.value=cur;inp.classList.add("hide");}
   else{sel.value="__custom__";inp.value=cur;inp.classList.remove("hide");}
 }
+function cfgFillTtsModels(list){
+  var sel=$("cfgTtsModelSel");if(!sel)return;
+  var cur=String(cfg.ttsModel||DEFAULT_TTS_MODEL).replace(/^models\//,""),seen={},items=[];
+  (list||[]).forEach(function(m){var id=String(m||"").replace(/^models\//,"").trim();if(id&&!seen[id]){seen[id]=true;items.push(id);}});
+  if(cur&&!seen[cur]){seen[cur]=true;items.unshift(cur);}
+  sel.textContent="";
+  items.forEach(function(id){var o=document.createElement("option");o.value=id;o.textContent=id;sel.appendChild(o);});
+  sel.value=cur;
+}
+function syncTtsUi(){
+  var show=($("cfgTtsSel")?$("cfgTtsSel").value:cfg.ttsMode)==="gemini";
+  if($("cfgTtsModelSel"))$("cfgTtsModelSel").classList.toggle("hide",!show);
+  if($("cfgTtsModelLbl"))$("cfgTtsModelLbl").classList.toggle("hide",!show);
+}
 function cfgBusy(on){$("cfgSave").disabled=on;$("cfgListBtn").disabled=on;}
 function cfgRead(){
   cfg.key=$("cfgKey").value.trim();
   var sel=$("cfgModelSel"),inp=$("cfgModel");
   var m=(sel&&sel.value!=="__custom__")?sel.value:(inp?inp.value.trim():"");
   cfg.model=(m||DEFAULT_MODEL).replace(/^models\//,"");
+  if($("cfgTtsSel"))cfg.ttsMode=$("cfgTtsSel").value||"gemini";
+  if($("cfgTtsModelSel")&&$("cfgTtsModelSel").value)cfg.ttsModel=$("cfgTtsModelSel").value.replace(/^models\//,"");
+  syncTtsUi();
   try{localStorage.setItem(CFG_KEY,JSON.stringify(cfg));}catch(e){}
   initCaps();
 }
@@ -707,23 +1088,30 @@ function cfgList(){
   cfgBusy(true);cfgInfo("모델 목록을 불러오는 중…");
   fetchJson(GAPI+"models?pageSize=200",{headers:{"x-goog-api-key":cfg.key}},30000).then(function(j){
     cfgBusy(false);
-    var ids=[];
+    var ids=[],ttsIds=[];
     (j.models||[]).forEach(function(m){
       if((m.supportedGenerationMethods||[]).indexOf("generateContent")<0)return;
       var id=String(m.name||"").replace(/^models\//,"");
-      if(/^gemini/i.test(id)&&!/(tts|image|audio|robotics|computer-use|deep-research|embedding|aqa|veo|imagen|lyria)/i.test(id))ids.push(id);
+      if(/^gemini/i.test(id)&&/tts/i.test(id))ttsIds.push(id);
+      else if(/^gemini/i.test(id)&&!/(image|audio|robotics|computer-use|deep-research|embedding|aqa|veo|imagen|lyria)/i.test(id))ids.push(id);
     });
     function rank(id){
-      if(/flash/i.test(id)&&/^gemini-(3|4)/i.test(id))return 0;
-      if(/^gemini-flash-latest$/i.test(id))return 1;
-      if(/flash/i.test(id))return 2;
-      return 3;
+      if(/flash-lite/i.test(id)&&/^gemini-(3|4)/i.test(id))return 0;
+      if(/flash/i.test(id)&&/^gemini-(3|4)/i.test(id))return 1;
+      if(/^gemini-flash-latest$/i.test(id))return 2;
+      if(/flash/i.test(id))return 3;
+      return 4;
     }
     ids.sort(function(a,b){return rank(a)-rank(b);});
+    if(ttsIds.length){
+      ttsIds.sort(function(a,b){return (/flash-lite/i.test(a)?0:1)-(/flash-lite/i.test(b)?0:1);});
+      if(ttsIds.indexOf(cfg.ttsModel)<0)cfg.ttsModel=ttsIds[0];
+      cfgFillTtsModels(ttsIds);
+    }
     if(!ids.length){cfgInfo("사용 가능한 Gemini 모델을 찾지 못했습니다.","err");return;}
     var hadCur=ids.indexOf(cfg.model)>=0;
     cfgFillModels(ids,true);
-    cfgInfo("모델 "+ids.length+"개를 불러왔습니다. 최신 flash 모델을 위쪽에 정렬했습니다."+(hadCur?" 모델을 고른 뒤 연결 테스트를 눌러 주세요.":" 현재 설정된 '"+cfg.model+"'이 목록에 없으니 목록에서 새 모델을 골라 주세요."),hadCur?"ok":"err");
+    cfgInfo("판정 모델 "+ids.length+"개"+(ttsIds.length?(", 음성 모델 "+ttsIds.length+"개"):"")+"를 불러왔습니다."+(hadCur?" 모델을 고른 뒤 연결 테스트를 눌러 주세요.":" 현재 설정된 '"+cfg.model+"'이 목록에 없으니 목록에서 새 모델을 골라 주세요."),hadCur?"ok":"err");
   },function(e){
     cfgBusy(false);
     cfgInfo("목록 불러오기 실패: "+(e&&e.message||"알 수 없는 오류"),"err");
@@ -742,20 +1130,21 @@ function closeSettings(){
   $("settings").classList.add("hide");mode="map";
 }
 function paintMic(){var m=$("micBtn");if(!m)return;m.classList.toggle("on",listening);m.textContent=listening?"듣는 중… 멈추기":"말하기";}
-/* Device voice for browser speech synthesis. */
+/* Device voice fallback for browser speech synthesis. */
 var ssVoice=null,ssState="";
 function ssPick(){
   try{var vs=speechSynthesis.getVoices()||[];
     ssVoice=vs.filter(function(v){return /^en[-_]US/i.test(v.lang)&&v.localService;})[0]||vs.filter(function(v){return /^en[-_]US/i.test(v.lang);})[0]||vs.filter(function(v){return /^en/i.test(v.lang);})[0]||null;
   }catch(e){}
 }
-function deviceSpeak(text){
+function deviceSpeak(text,vol){
   try{
     if(!("speechSynthesis" in window)){ssState="none";paintTts();return;}
     var ss=window.speechSynthesis,busy=ss.speaking||ss.pending;
     if(busy)ss.cancel();           /* cancelling when idle can swallow the next line on iOS */
     if(!ssVoice)ssPick();
     var u=new SpeechSynthesisUtterance(text);u.lang="en-US";if(ssVoice)u.voice=ssVoice;u.rate=0.95;
+    if(vol!=null)u.volume=clamp(vol,0.15,1);
     u.onstart=function(){ssState="ok";paintTts();};
     u.onerror=function(e){var c=e&&e.error;if(c!=="canceled"&&c!=="interrupted"){ssState="err:"+(c||"unknown");paintTts();}};
     window.__utter=u;              /* keep a reference so it is not collected mid-sentence */
@@ -765,7 +1154,11 @@ function deviceSpeak(text){
 }
 function paintTts(){
   var e=$("ttsInfo");if(!e)return;var t;
-  if(!("speechSynthesis" in window))t="음성 상태: 이 기기와 앱에서는 음성 재생을 지원하지 않습니다. 자막으로 진행됩니다.";
+  if(cfg.key&&cfg.ttsMode==="gemini"){
+    if(gTtsState==="ok")t="음성 상태: Gemini AI 음성("+cfg.ttsModel+")이 재생됩니다.";
+    else if(gTtsState==="fallback")t="음성 상태: Gemini 음성이 일시 응답하지 않아 기기 내장 음성으로 자동 전환됐습니다.";
+    else t="음성 상태: Gemini AI 음성("+cfg.ttsModel+")을 우선 사용합니다. 소리 테스트로 확인해 보세요.";
+  }else if(!("speechSynthesis" in window))t="음성 상태: 이 기기와 앱에서는 음성 재생을 지원하지 않습니다. 자막으로 진행됩니다.";
   else if(ssState==="ok")t="음성 상태: 기기 내장 음성이 재생됩니다.";
   else if(ssState.indexOf("err:")===0)t="음성 상태: 재생이 차단됐습니다 ("+ssState.slice(4)+"). 이 환경에서는 자막으로 진행됩니다.";
   else if(ssState==="wait")t="음성 상태: 재생을 요청했지만 반응이 없습니다. 무음 스위치와 음량을 확인해 주세요.";
@@ -773,18 +1166,38 @@ function paintTts(){
   e.textContent=t;
 }
 function testSound(){
-  var line="Good morning! Can you hear me?";
-  if(TTS){try{TTS.speak(line,{voice:"buttery",language:"en"}).catch(function(){});}catch(e){}paintTts();return;}
-  ssState="wait";deviceSpeak(line);setTimeout(paintTts,2500);
+  ensureAudio();
+  var line="Good morning! Welcome to the cosmetics lab. Can you hear me clearly?";
+  ssState="wait";gTtsState="";paintTts();
+  speak(line,"airy",true);
+  setTimeout(paintTts,2500);
 }
-function stopSpeak(){try{if(TTS)TTS.stop();}catch(e){}try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){}}
-function speak(text,voice,force){
+function stopSpeak(){
+  speakSeq++;
+  if(ttsSrc){try{ttsSrc.stop();}catch(e){}ttsSrc=null;}
+  try{if(window.speechSynthesis)speechSynthesis.cancel();}catch(e){}
+}
+function speak(text,voice,force,opts){
+  opts=opts||{};
   if(!text||(!save.sound&&!force))return;
-  if(TTS){
-    try{TTS.speak(text,{voice:voice||"buttery",language:"en"}).catch(function(e){if(e&&e.code==="not_granted")TTS=null;});}catch(e){}
+  var seq=++speakSeq;
+  if(ttsSrc){try{ttsSrc.stop();}catch(e){}ttsSrc=null;}
+  try{if(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending))speechSynthesis.cancel();}catch(e){}
+  if(opts.ambient){
+    /* Ambient office callouts use cached Gemini audio if available, else lightweight device voice so API quota is preserved. */
+    var vName=GEMINI_VOICES[voice]||"Kore",model=String(cfg.ttsModel||DEFAULT_TTS_MODEL).replace(/^models\//,""),ck=model+"|"+vName+"|"+text;
+    if(ttsCache[ck]){var ctx=ensureAudio();if(ctx){playBuffer(ctx,ttsCache[ck],opts.vol);return;}}
+    deviceSpeak(text,opts.vol);return;
+  }
+  if(cfg.key&&cfg.ttsMode==="gemini"){
+    geminiSpeak(text,voice,opts.vol,seq).catch(function(){
+      if(seq!==speakSeq)return;
+      gTtsState="fallback";paintTts();
+      deviceSpeak(text,opts.vol);
+    });
     return;
   }
-  deviceSpeak(text);
+  deviceSpeak(text,opts.vol);
 }
 
 /* ---------- map ---------- */
@@ -806,18 +1219,18 @@ var MAP=[
 ].map(function(r){return (r+"########################").slice(0,24);});
 var MW=24,MH=MAP.length,SOLID="#wPBKCFTSpdM1234567890HRELV",LAB_X=13;
 function tileAt(x,y){if(x<0||y<0||x>=MW||y>=MH)return "#";return MAP[y].charAt(x);}
-function npcAt(x,y){for(var i=0;i<NPCS.length;i++){var n=NPCS[i];if(!n.obj&&n.x===x&&n.y===y)return n;}return null;}
+function npcAt(x,y){for(var i=0;i<NPCS.length;i++){var n=NPCS[i];if(!n.obj&&((n.x===x&&n.y===y)||(n.moving&&n.fx===x&&n.fy===y)))return n;}return null;}
 function objNpcAt(x,y){for(var i=0;i<NPCS.length;i++){var n=NPCS[i];if(n.obj&&n.x===x&&n.y===y)return n;}return null;}
+function npcById(id){for(var i=0;i<NPCS.length;i++){if(NPCS[i].id===id)return NPCS[i];}return null;}
 function blocked(x,y){return SOLID.indexOf(tileAt(x,y))>=0||!!npcAt(x,y);}
-/* Which scenario this person offers right now: one that fits the office clock, chosen at random per hour, new ones first. */
+function scenarioNeedsAttention(s){if(!s)return false;var r=save.dayRun[s.id];return !r||r.avg<EXCELLENT_AVG;}
+/* Pick the active scenario for this character in the current Day Episode & office clock. */
 function pickScenario(id){
-  var m=save.min,c=SCENARIOS.filter(function(s){return s.ch===id&&m>=s.from&&m<s.to;});
+  var m=save.min,c=SCENARIOS.filter(function(s){return s.day===save.ep&&s.ch===id&&m>=s.from&&m<s.to;});
   if(!c.length)return null;
-  var who=NPCS.filter(function(n){return n.id===id;})[0];
-  if(who&&who.chance!=null){var r0=Math.sin(save.day*3571+Math.floor(m/60)*9973+7)*10000;r0-=Math.floor(r0);if(r0>who.chance)return null;}
-  var fresh=c.filter(function(s){return !save.cleared[s.id];});if(fresh.length)c=fresh;
-  var seed=save.day*7919+Math.floor(m/60)*104729+id.charCodeAt(0)*31+id.length,r=Math.sin(seed)*10000;r-=Math.floor(r);
-  return c[Math.floor(r*c.length)%c.length];
+  var fresh=c.filter(function(s){return !save.dayRun[s.id];});if(fresh.length)c=fresh;
+  else{var retry=c.filter(function(s){return save.dayRun[s.id].avg<EXCELLENT_AVG;});if(retry.length)c=retry;}
+  return c[0];
 }
 function R(ctx,c,x,y,w,h){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);}
 var _sh={};
@@ -886,12 +1299,12 @@ function findPath(sx,sy,ok){
   }
   return null;
 }
-function tapTile(tx,ty){
+function tapTile(tx,ty,npcId){
   if(tx<0||ty<0||tx>=MW||ty>=MH)return;
   mark={x:tx,y:ty,t:performance.now()};
   if(blocked(tx,ty)){
     var p=findPath(player.x,player.y,function(x,y){return Math.abs(x-tx)+Math.abs(y-ty)===1;});
-    if(p){path=p;goal={x:tx,y:ty};}
+    if(p){path=p;goal={x:tx,y:ty,npcId:npcId||null};}
   }else{
     var p2=findPath(player.x,player.y,function(x,y){return x===tx&&y===ty;});
     if(p2){path=p2;goal=null;}
@@ -901,18 +1314,114 @@ function stepTo(nx,ny){player.fx=player.x;player.fy=player.y;player.x=nx;player.
 function addMin(m){save.min=Math.min(EOD,save.min+m);writeSave();paintClock();}
 function checkEod(){
   if(save.min>=EOD&&!eodShown&&mode==="map"&&!player.moving){eodShown=true;path=[];goal=null;
-    showDialog(["오후 6시, 퇴근 시간이다.","문으로 나가면 다음 날 아침이 된다."]);}
+    var st=epStats(save.ep);
+    if(st.excellent)showDialog(["오후 6시, 퇴근 시간이다! 오늘의 모든 상황을 우수하게 완수했다.","문으로 나가거나 상단 시계를 눌러 다음 Day 시뮬레이션으로 넘어가자."]);
+    else showDialog(["오후 6시, 퇴근 시간이다. (완료 "+st.done+"/"+st.total+")","문으로 나가 하루를 마감하면 오늘 결과를 확인하고 다시 도전할 수 있다."]);}
 }
-function nextDay(){
-  save.day++;save.min=DAY_START;eodShown=false;path=[];goal=null;
-  player.x=player.fx=5;player.y=player.fy=11;player.px=5*T;player.py=11*T;player.dir="up";yawT=0;
-  NPCS.forEach(function(n){n.face=null;});writeSave();updateHud();
-  showDialog(["DAY "+save.day+" 오전 8시 40분, 다시 출근했다.","오늘은 누가 어떤 이야기를 꺼낼까?"]);
+function resetPositions(){
+  path=[];goal=null;
+  player.x=player.fx=5;player.y=player.fy=11;player.px=5*T;player.py=11*T;player.dir="up";player.moving=false;yawT=0;
+  NPCS.forEach(function(n){n.x=n.fx=n.px=n.hx;n.y=n.fy=n.py=n.hy;n.moving=false;n.mt=0;n.face=null;n.callUntil=0;n.wait=2500+Math.random()*3500;});
 }
-function update(dt){
+function startDayEpisode(ep,isRepeat){
+  save.ep=clamp(ep,1,EPISODES.length);
+  save.day++;save.min=DAY_START;save.dayRun={};eodShown=false;
+  resetPositions();writeSave();updateHud();
+  var info=EPISODES[save.ep-1];
+  showDialog([info.name+" (오전 8시 40분)",isRepeat?"우수 기준에 도달할 수 있도록 오늘의 상황을 다시 연습해 보자!":"새로운 하루가 시작됐다! "+info.desc]);
+}
+function finishDayAtDoor(){
+  var st=epStats(save.ep);
+  if(st.excellent){
+    save.excellentEp[save.ep]=true;
+    var hasNext=save.ep<EPISODES.length;
+    if(hasNext&&save.unlockedEp<save.ep+1)save.unlockedEp=save.ep+1;
+    writeSave();updateHud();
+    if(hasNext){
+      showDialog(["축하합니다! DAY "+save.ep+"의 모든 상황을 평균 "+st.avg.toFixed(1)+"/3.0의 우수한 성적으로 완수했습니다!","새로운 상황이 기다리는 DAY "+(save.ep+1)+" 시뮬레이션으로 넘어갑니다."],function(){startDayEpisode(save.ep+1,false);});
+    }else{
+      showDialog(["대단합니다! 모든 DAY 시뮬레이션(DAY 1~"+EPISODES.length+")을 우수하게 마스터했습니다!","상단 시계(일정표)에서 원하는 DAY를 골라 반복 연습하거나 DAY 1부터 다시 순환할 수 있습니다."],function(){startDayEpisode(1,false);});
+    }
+  }else{
+    var miss=st.total-st.excCount;
+    showDialog(["오늘 DAY "+save.ep+" 결과: 완료 "+st.done+"/"+st.total+", 평균 "+(st.done?st.avg.toFixed(1):"0.0")+"/3.0 (우수 기준: 전 항목 완료 및 평균 2.4 이상)",
+      "아직 우수 기준에 못 미친 상황이 "+miss+"개 있습니다. 내일 같은 DAY "+save.ep+" 시뮬레이션을 처음부터 다시 반복합니다!"],function(){startDayEpisode(save.ep,true);});
+  }
+}
+var phoneRingAcc=2200,npcCallAcc=4500,lastCallerIdx=0;
+function updateNpcs(dt){
+  var dirList=["up","down","left","right"];
+  NPCS.forEach(function(n){
+    if(!n.zone||n.obj||n.sit)return;
+    if(n.moving){
+      n.mt+=dt/780;
+      if(n.mt>=1){n.mt=0;n.moving=false;n.fx=n.x;n.fy=n.y;n.px=n.x;n.py=n.y;n.wait=2600+Math.random()*4200;}
+      else{n.px=n.fx+(n.x-n.fx)*n.mt;n.py=n.fy+(n.y-n.fy)*n.mt;}
+      return;
+    }
+    n.wait-=dt;
+    if(n.wait>0)return;
+    var distP=Math.abs(player.x-n.x)+Math.abs(player.y-n.y);
+    if(distP<=1||(goal&&goal.npcId===n.id)){
+      n.wait=2200;
+      if(distP<=1){var dx=player.x-n.x,dy=player.y-n.y;n.face=dx>0?"right":dx<0?"left":dy>0?"down":"up";}
+      return;
+    }
+    var z=n.zone,cands=[];
+    for(var i=0;i<4;i++){
+      var dn=dirList[i],d=DIRS[dn],nx=n.x+d[0],ny=n.y+d[1];
+      if(nx<z[0]||nx>z[1]||ny<z[2]||ny>z[3])continue;
+      if((nx===5||nx===6)&&ny>=10)continue; /* keep entrance clear */
+      if((nx===player.x&&ny===player.y)||(nx===player.fx&&ny===player.fy))continue;
+      if(blocked(nx,ny))continue;
+      cands.push([dn,nx,ny]);
+    }
+    if(cands.length){
+      var pick=cands[Math.floor(Math.random()*cands.length)];
+      n.fx=n.x;n.fy=n.y;n.x=pick[1];n.y=pick[2];n.dir=pick[0];n.face=pick[0];n.moving=true;n.mt=0;
+    }else{n.wait=2500;}
+  });
+}
+function updateAmbience(dt,now){
+  if(save.min>=EOD)return;
+  /* Ringing phone sound when a phone scenario is active & pending */
+  phoneRingAcc-=dt;
+  if(phoneRingAcc<=0){
+    phoneRingAcc=6800;
+    var ringing=NPCS.filter(function(n){return n.obj&&scenarioNeedsAttention(pickScenario(n.id));});
+    if(ringing.length){
+      var bestP=ringing[0],bestD=99;
+      ringing.forEach(function(n){var d=Math.hypot(n.x-player.x,n.y-player.y);if(d<bestD){bestD=d;bestP=n;}});
+      playPhoneRing(clamp(0.4-bestD*0.024,0.08,0.4));
+    }
+  }
+  /* Colleagues calling out to the player when they have an active scenario */
+  npcCallAcc-=dt;
+  if(npcCallAcc<=0){
+    npcCallAcc=12500+Math.random()*4500;
+    var callers=NPCS.filter(function(n){return !n.obj&&!n.sit&&n.calls&&scenarioNeedsAttention(pickScenario(n.id));});
+    if(callers.length){
+      var busySpk=!!ttsSrc||(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending));
+      var who=callers[lastCallerIdx%callers.length];lastCallerIdx++;
+      var phrase=who.calls[Math.floor(Math.random()*who.calls.length)];
+      who.callText=phrase;who.callUntil=now+3800;
+      if(npcObj[who.id])updateCallBubble(who,phrase);
+      if(!busySpk){
+        var dist=Math.hypot(who.px-player.x,who.py-player.y);
+        var vol=clamp(1-dist*0.055,0.28,0.95);
+        playCallChime(vol*0.2);
+        speak(phrase,who.voice,false,{ambient:true,vol:vol});
+      }
+    }
+  }
+}
+function update(dt,now){
   if(mode!=="map")return;
   clockAcc+=dt;
-  if(clockAcc>=1000){clockAcc-=1000;if(save.min<EOD){save.min++;paintClock();if(save.min%15===0)writeSave();}checkEod();if(mode!=="map")return;}
+  /* 10x real-time: 1 game minute = 6 real seconds (6000 ms) */
+  if(clockAcc>=6000){clockAcc-=6000;if(save.min<EOD){save.min++;paintClock();if(save.min%10===0)writeSave();}checkEod();if(mode!=="map")return;}
+  updateNpcs(dt);
+  updateAmbience(dt,now);
   if(player.moving){
     player.t+=dt/550;
     if(player.t>=1){player.t=0;player.moving=false;player.fx=player.x;player.fy=player.y;player.px=player.x*T;player.py=player.y*T;}
@@ -932,8 +1441,10 @@ function update(dt){
       player.dir=dx>0?"right":dx<0?"left":dy>0?"down":"up";if(performance.now()-lastDrag>700)yawT=YAW[player.dir];
       if(blocked(n[0],n[1])){path=[];goal=null;}else stepTo(n[0],n[1]);
     }else if(goal){
-      var gx=goal.x-player.x,gy=goal.y-player.y;goal=null;
-      if(Math.abs(gx)+Math.abs(gy)===1){player.dir=gx>0?"right":gx<0?"left":gy>0?"down":"up";yawT=YAW[player.dir];interact();}
+      var gx=goal.x,gy=goal.y;
+      if(goal.npcId){var tn=npcById(goal.npcId);if(tn){gx=tn.x;gy=tn.y;}}
+      var rx=gx-player.x,ry=gy-player.y;goal=null;
+      if(Math.abs(rx)+Math.abs(ry)===1){player.dir=rx>0?"right":rx<0?"left":ry>0?"down":"up";yawT=YAW[player.dir];interact();}
     }
   }
 }
@@ -1028,13 +1539,14 @@ function buildTile(ch,x,y){
   if(LABELS[ch]){var lb=label(LABELS[ch],"rgba(27,34,51,.85)","#ffffff",0.2);lb.position.set(cx,ch==="2"?2.42:(ch==="R"?2.2:(ch==="E"||ch==="V"?1.62:2.0)),cz-(y===2?0.12:0));scene.add(lb);}
 }
 function chair3d(g3,t){box(g3,0.5,0.08,0.5,"#3b4257",0,0.48,0,t);cyl(g3,0.04,0.44,"#2d3142",0,0.22,0,t);box(g3,0.5,0.04,0.5,"#2d3142",0,0.03,0,t);box(g3,0.5,0.55,0.07,"#3b4257",0,0.82,-0.25,t);}
-function buildPerson(n){
+function buildPerson(n,o){
   var c=CHARS[n.id],g3=new THREE.Group(),t=[n.x,n.y],hy;
   if(n.sit){   /* local front is +z; the group is turned to face the desk */
     chair3d(g3,t);box(g3,0.4,0.14,0.42,c.pants,0,0.59,0.08,t);box(g3,0.42,0.5,0.26,c.shirt,0,0.9,0,t);
     box(g3,0.12,0.4,0.14,c.shirt,-0.27,0.92,0.04,t);box(g3,0.12,0.4,0.14,c.shirt,0.27,0.92,0.04,t);hy=1.32;
   }else{
-    box(g3,0.15,0.75,0.2,c.pants,-0.1,0.375,0,t);box(g3,0.15,0.75,0.2,c.pants,0.1,0.375,0,t);box(g3,0.16,0.06,0.26,"#1c1f2b",-0.1,0.03,0.03,t);box(g3,0.16,0.06,0.26,"#1c1f2b",0.1,0.03,0.03,t);
+    o.legL=box(g3,0.15,0.75,0.2,c.pants,-0.1,0.375,0,t);o.legR=box(g3,0.15,0.75,0.2,c.pants,0.1,0.375,0,t);
+    o.shoeL=box(g3,0.16,0.06,0.26,"#1c1f2b",-0.1,0.03,0.03,t);o.shoeR=box(g3,0.16,0.06,0.26,"#1c1f2b",0.1,0.03,0.03,t);
     box(g3,0.44,0.55,0.26,c.shirt,0,1.03,0,t);box(g3,0.12,0.5,0.16,c.shirt,-0.28,1.03,0,t);box(g3,0.12,0.5,0.16,c.shirt,0.28,1.03,0,t);
     box(g3,0.1,0.1,0.12,c.skin,-0.28,0.74,0,t);box(g3,0.1,0.1,0.12,c.skin,0.28,0.74,0,t);box(g3,0.14,0.04,0.02,"#f4f1e6",0,1.29,0.13,t);hy=1.48;
   }
@@ -1042,10 +1554,21 @@ function buildPerson(n){
   box(g3,0.04,0.2,0.3,c.hair,-0.16,hy+0.05,-0.02,t);box(g3,0.04,0.2,0.3,c.hair,0.16,hy+0.05,-0.02,t);
   if(c.long){box(g3,0.36,0.3,0.08,c.hair,0,hy-0.18,-0.14,t);}
   box(g3,0.04,0.06,0.01,"#232838",-0.07,hy+0.02,0.151,t);box(g3,0.04,0.06,0.01,"#232838",0.07,hy+0.02,0.151,t);box(g3,0.08,0.02,0.01,"#b5645a",0,hy-0.08,0.151,t);
+  if(!n.sit){g3.children.forEach(function(me){me.userData.npcId=n.id;});}
   g3.position.set((n.x+.5)*S,0,(n.y+.5)*S-(n.sit?0.25:0));g3.rotation.y=n.sit?Math.PI:FACE[n.dir||"down"];
   scene.add(g3);
-  var nm=label(n.name,n.sit?"rgba(244,241,230,.92)":"rgba(27,34,51,.88)",n.sit?"#232838":"#ffffff",0.2);nm.position.set((n.x+.5)*S,hy+0.42,(n.y+.5)*S-(n.sit?0.25:0));scene.add(nm);
+  o.nameY=hy+0.42;
+  o.nameLbl=label(n.name,n.sit?"rgba(244,241,230,.92)":"rgba(27,34,51,.88)",n.sit?"#232838":"#ffffff",0.2);
+  o.nameLbl.position.set((n.x+.5)*S,o.nameY,(n.y+.5)*S-(n.sit?0.25:0));scene.add(o.nameLbl);
   return g3;
+}
+function updateCallBubble(n,text){
+  var o=npcObj[n.id];if(!o||!scene)return;
+  if(o.callSpr){scene.remove(o.callSpr);if(o.callSpr.material&&o.callSpr.material.map)o.callSpr.material.map.dispose();o.callSpr=null;}
+  if(!text)return;
+  o.callSpr=label(text,"#fff6da","#232838",0.24);
+  o.callSpr.position.set((n.px+.5)*S,o.top+0.36,(n.py+.5)*S);
+  scene.add(o.callSpr);
 }
 function buildWorld(){
   scene=new THREE.Scene();scene.background=new THREE.Color("#dfe7ea");
@@ -1059,8 +1582,8 @@ function buildWorld(){
   EMPTY_SEATS.forEach(function(s){var g3=new THREE.Group();chair3d(g3,null);g3.position.set((s[0]+.5)*S,0,(s[1]+.5)*S-0.1);g3.rotation.y=Math.PI;scene.add(g3);});
   NPCS.forEach(function(n){
     var o={},cx=(n.x+.5)*S,cz=(n.y+.5)*S,top=n.obj?1.55:(n.sit?2.05:2.2);
-    if(!n.obj)o.group=buildPerson(n);
-    o.alert=label("!","#ffffff","#d2543f",0.42);o.alert.position.set(cx,top,cz-(n.obj?0.1:0));scene.add(o.alert);
+    if(!n.obj)o.group=buildPerson(n,o);
+    o.alert=label(n.obj?"☎ RING!":"!","#ffffff","#d2543f",n.obj?0.34:0.42);o.alert.position.set(cx,top,cz-(n.obj?0.1:0));scene.add(o.alert);
     o.star=label("★","rgba(27,34,51,.9)","#f2b134",0.3);o.star.position.set(cx,top,cz-(n.obj?0.1:0));scene.add(o.star);
     if(n.mine){o.me=label("MY DESK","#2aa198","#ffffff",0.24);o.me.position.set(cx,1.62,cz-0.1);scene.add(o.me);}
     o.top=top;npcObj[n.id]=o;
@@ -1098,7 +1621,9 @@ function tapAt(cx,cy){
   if(!renderer)return;var r=$("gl").getBoundingClientRect();if(!r.width||!r.height)return;
   raycaster.setFromCamera({x:(cx-r.left)/r.width*2-1,y:-((cy-r.top)/r.height*2-1)},camera);
   var hits=raycaster.intersectObjects(pickables,false);if(!hits.length)return;
-  var h=hits[0],t=h.object.userData.tile;
+  var h=hits[0],nid=h.object.userData.npcId;
+  if(nid){var tn=npcById(nid);if(tn){tapTile(tn.x,tn.y,nid);return;}}
+  var t=h.object.userData.tile;
   if(!t)t=[Math.floor(h.point.x/S),Math.floor(h.point.z/S)];
   tapTile(t[0],t[1]);
 }
@@ -1121,23 +1646,38 @@ function drawMini(t){
   for(var j=0;j<MH;j++)for(var i=0;i<MW;i++){var ch=tileAt(i,j);
     x.fillStyle=(ch==="#"||ch==="w"||ch==="d")?"#39415a":(ch==="."||ch==="m")?(i>=LAB_X?"#e2e9ee":"#bccac5"):(i>=LAB_X?"#8d98ad":"#a07a4e");
     x.fillRect(i*MINI,j*MINI,MINI,MINI);}
-  NPCS.forEach(function(n){var s=pickScenario(n.id);
-    if(s&&!save.cleared[s.id]){x.fillStyle=(Math.floor(t/350)%2)?"#d2543f":"#f2b134";x.fillRect(n.x*MINI-1,n.y*MINI-1,MINI+2,MINI+2);}
-    else if(!n.obj){x.fillStyle=n.sit?"#6b7288":"#232838";x.fillRect(n.x*MINI+1,n.y*MINI+1,2,2);}
-    else if(n.mine){x.fillStyle="#2aa198";x.fillRect(n.x*MINI,n.y*MINI,MINI,MINI);}});
+  NPCS.forEach(function(n){var s=pickScenario(n.id),nx=n.px*MINI,ny=n.py*MINI;
+    if(scenarioNeedsAttention(s)){x.fillStyle=(Math.floor(t/350)%2)?"#d2543f":"#f2b134";x.fillRect(nx-1,ny-1,MINI+2,MINI+2);}
+    else if(!n.obj){x.fillStyle=n.sit?"#6b7288":"#232838";x.fillRect(nx+1,ny+1,2,2);}
+    else if(n.mine){x.fillStyle="#2aa198";x.fillRect(nx,ny,MINI,MINI);}});
   var px=player.px/T*MINI,py=player.py/T*MINI;x.fillStyle="#17635d";x.fillRect(px-.5,py-.5,MINI+1,MINI+1);
   x.fillStyle="#fff";x.fillRect(px+1.5-Math.sin(yaw)*2.5,py+1.5-Math.cos(yaw)*2.5,1.5,1.5);
 }
 function render3d(t,dt){
-  if(!renderer||mode==="title"||mode==="battle"||mode==="review"||mode==="dex"||mode==="settings")return;
+  if(!renderer||mode==="title"||mode==="battle"||mode==="review"||mode==="dex"||mode==="settings"||mode==="schedule")return;
   var d=yawT-yaw;d=Math.atan2(Math.sin(d),Math.cos(d));yaw+=d*Math.min(1,dt/110);
   camera.position.set((player.px/T+.5)*S,EYE+(player.moving?Math.sin(t/85)*0.022:0),(player.py/T+.5)*S);
   camera.rotation.set(pitch,yaw,0);
   NPCS.forEach(function(n){
-    var o=npcObj[n.id],s=pickScenario(n.id),fresh=!!s&&!save.cleared[s.id];
+    var o=npcObj[n.id],s=pickScenario(n.id),fresh=scenarioNeedsAttention(s);
+    var cx=(n.px+.5)*S,cz=(n.py+.5)*S,bob=n.moving?Math.abs(Math.sin(n.mt*Math.PI*2))*0.04:0;
     o.alert.visible=fresh;o.star.visible=!!s&&!fresh;if(o.me)o.me.visible=!s;
-    if(fresh)o.alert.position.y=o.top+Math.sin(t/260)*0.05;
-    if(o.group&&!n.sit){var ty=FACE[n.face||n.dir||"down"],dd=ty-o.group.rotation.y;dd=Math.atan2(Math.sin(dd),Math.cos(dd));o.group.rotation.y+=dd*Math.min(1,dt/150);}
+    o.alert.position.set(cx+(n.obj&&fresh?Math.sin(t/45)*0.04:0),o.top+(fresh?Math.sin(t/220)*0.05:0),cz-(n.obj?0.1:0));
+    o.star.position.set(cx,o.top,cz-(n.obj?0.1:0));
+    if(o.group&&!n.sit){
+      o.group.position.set(cx,bob,cz);
+      var ty=FACE[n.face||n.dir||"down"],dd=ty-o.group.rotation.y;dd=Math.atan2(Math.sin(dd),Math.cos(dd));o.group.rotation.y+=dd*Math.min(1,dt/150);
+      if(o.legL&&o.legR){
+        var sw=n.moving?Math.sin(n.mt*Math.PI*2)*0.07:0;
+        o.legL.position.z=sw;o.legR.position.z=-sw;
+        if(o.shoeL)o.shoeL.position.z=0.03+sw;if(o.shoeR)o.shoeR.position.z=0.03-sw;
+      }
+      if(o.nameLbl)o.nameLbl.position.set(cx,o.nameY+bob,cz);
+    }
+    if(o.callSpr){
+      if(n.callUntil>t&&fresh){o.callSpr.visible=true;o.callSpr.position.set(cx,o.top+0.38+bob,cz);}
+      else{o.callSpr.visible=false;n.callUntil=0;}
+    }
   });
   if(mark&&t-mark.t<900){markMesh.visible=true;markMesh.position.set((mark.x+.5)*S,0.02,(mark.y+.5)*S);}else markMesh.visible=false;
   paintWallClock();renderer.render(scene,camera);drawMini(t);
@@ -1145,7 +1685,7 @@ function render3d(t,dt){
 function frame(t){
   var dt=Math.min(50,t-lastT);lastT=t;
   var jh=mode!=="map";if(jh!==joy.hidden){joy.hidden=jh;$("joy").classList.toggle("hide",jh);if(jh){joy.id=null;joy.x=joy.y=0;$("joyKnob").style.transform="";}}
-  update(dt);render3d(t,dt);
+  update(dt,t);render3d(t,dt);
   requestAnimationFrame(frame);
 }
 
@@ -1172,14 +1712,28 @@ function interact(){
     if(save.min>=EOD){showDialog(n.mine?n.idle:n.obj?["퇴근 시간이라 전화도 조용하다."]:[n.name+"도 퇴근 준비 중이다.","문으로 나가면 다음 날 아침이 된다."]);return;}
     var s=pickScenario(n.id);
     if(!s){showDialog(n.idle);return;}
-    var lines=s.intro.slice();
-    if(save.cleared[s.id])lines.unshift("이미 끝낸 상황이다. 더 높은 별점에 다시 도전!");
+    var lines=s.intro.slice(),rToday=save.dayRun[s.id];
+    if(rToday)lines.unshift(rToday.avg>=EXCELLENT_AVG?"오늘 이미 우수하게 완수한 상황이다. 다시 연습해 볼까?":"오늘 다시 도전해서 우수 기준(평균 2.4 이상)을 노려 보자!");
     showDialog(lines,function(){startBattle(s);});
     return;
   }
   var ch=tileAt(tx,ty);
-  if(ch==="d"){if(save.min>=EOD)nextDay();else showDialog(OBJ_TEXT.d.concat(["퇴근은 오후 6시부터. 소파에서 쉬면 시간이 빨리 간다."]));return;}
-  if(ch==="S"&&save.min<EOD){showDialog(["소파에서 잠깐 쉬었다. 30분이 지났다.",OBJ_TEXT.S[1]],function(){addMin(30);checkEod();});return;}
+  if(ch==="d"){
+    var st=epStats(save.ep);
+    if(save.min>=EOD||st.allDone)finishDayAtDoor();
+    else showDialog(OBJ_TEXT.d.concat(["오후 6시가 되거나 오늘의 모든 상황을 완료하면 퇴근할 수 있다. 소파나 상단 시계로 다음 일정으로 이동할 수 있다."]));
+    return;
+  }
+  if(ch==="S"&&save.min<EOD){
+    var nxt=nextPendingScenario();
+    if(nxt&&nxt.from>save.min+30){
+      var jump=nxt.from-save.min;
+      showDialog(["소파에서 쉬며 다음 일정("+clockText(nxt.from)+" · "+nxt.title+")까지 시간을 보냈다.",OBJ_TEXT.S[1]],function(){addMin(jump);checkEod();});
+    }else{
+      showDialog(["소파에서 잠깐 쉬었다. 30분이 지났다.",OBJ_TEXT.S[1]],function(){addMin(30);checkEod();});
+    }
+    return;
+  }
   var o=OBJ_TEXT[ch];if(o)showDialog(o);
 }
 
@@ -1198,8 +1752,8 @@ function paintBars(){
   $("pLbl").textContent="자신감 "+B.hp+"/6";
 }
 function startBattle(sc){
-  mode="battle";held=null;stopSpeak();
-  B={sc:sc,turn:0,hp:6,ehp:100,xp:0,total:0,phase:"input",hint:false,got:[],line:""};
+  mode="battle";held=null;stopSpeak();ensureAudio();
+  B={sc:sc,turn:0,hp:6,ehp:100,xp:0,total:0,phase:"input",hint:false,got:[],log:[],line:""};
   $("eName").textContent=sc.npc;$("eRole").textContent=sc.role;
   var ec=$("eSpr").getContext("2d");ec.setTransform(2,0,0,2,0,0);ec.clearRect(0,0,16,16);
   if(isPhone(sc.ch))drawPhoneIcon(ec);else drawChar(ec,0,0,CHARS[sc.ch],"down",0);
@@ -1213,18 +1767,18 @@ function shuffled(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(
 function refreshInput(){if(B&&B.phase==="input"&&!B.busy){var a=$("ans");var keep=a?a.value:"";buildInput();a=$("ans");if(a&&keep)a.value=keep;}}
 function buildInput(errNote,keepText){
   var turn=B.sc.turns[B.turn],p=$("bPanel");p.textContent="";B.phase="input";
-  var ms=el("div","mission");ms.appendChild(el("b",null,"MISSION "+(B.turn+1)+"/"+B.sc.turns.length));ms.appendChild(document.createTextNode(turn.goal));p.appendChild(ms);
+  var ms=el("div","mission");ms.appendChild(el("b",null,"TURN "+(B.turn+1)+"/"+B.sc.turns.length+" · 끝나면 전체 교정 정리"));ms.appendChild(document.createTextNode(turn.goal));p.appendChild(ms);
   if(errNote){var en=el("div","tip",errNote);en.style.color="var(--amber)";p.appendChild(en);}
   var free=aiUsable();
   if(free){
-    var ta=el("textarea");ta.id="ans";ta.rows=2;ta.lang="en";ta.placeholder="영어로 답해 보세요";
+    var ta=el("textarea");ta.id="ans";ta.rows=2;ta.lang="en";ta.placeholder="영어로 답해 보세요 (대화 종료 후 한꺼번에 교정해 드립니다)";
     ta.setAttribute("autocomplete","off");ta.setAttribute("autocapitalize","sentences");ta.setAttribute("spellcheck","false");ta.setAttribute("aria-label","영어 답변");
     if(keepText)ta.value=keepText;
     ta.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();submitFree();}});
     p.appendChild(ta);
     var row=el("div","row");
     if(DICT){var mic=el("button","mic","말하기");mic.id="micBtn";mic.type="button";mic.addEventListener("click",toggleMic);row.appendChild(mic);}
-    var send=el("button","cta",errNote?"다시 판정":"답하기");send.id="sendBtn";send.type="button";send.addEventListener("click",submitFree);row.appendChild(send);
+    var send=el("button","cta",errNote?"다시 전송":"답하기");send.id="sendBtn";send.type="button";send.addEventListener("click",submitFree);row.appendChild(send);
     if(!B.hint&&!errNote){var h=el("button","ghost","힌트 보기");h.type="button";h.addEventListener("click",function(){B.hint=true;buildInput(null,$("ans")?$("ans").value:"");});row.appendChild(h);}
     p.appendChild(row);
     p.appendChild(el("div","tip",DICT?"말하기 버튼을 누르고 영어로 말하면 글자로 입력됩니다.":"아이폰은 키보드를 영어로 바꾼 뒤 키보드의 마이크 버튼을 누르고 말하면 됩니다."));
@@ -1232,7 +1786,7 @@ function buildInput(errNote,keepText){
   }
   if(!free||B.hint||errNote){
     if(!free)p.appendChild(el("div","tip",aiBlocked?"AI 판정을 쓸 수 없어 선택지로 진행합니다. 상단의 AI 설정에서 키와 모델을 확인해 주세요.":"알맞은 답을 고르세요. 상단의 AI 설정에 Gemini API 키를 넣으면 직접 말하거나 입력해서 교정받을 수 있습니다."));
-    else if(errNote)p.appendChild(el("div","tip","다시 판정을 누르거나, 아래 선택지에서 골라 계속 진행할 수 있습니다."));
+    else if(errNote)p.appendChild(el("div","tip","다시 전송을 누르거나, 아래 선택지에서 골라 계속 대화를 이어갈 수 있습니다."));
     else p.appendChild(el("div","tip","힌트를 보면 이번 턴 경험치는 절반입니다. 고르거나, 참고해서 직접 말해 보세요."));
     shuffled(turn.opts).forEach(function(o){
       var b=el("button","choice",o.t);b.type="button";b.lang="en";
@@ -1250,7 +1804,7 @@ function best(turn){return turn.opts.filter(function(o){return o.s===3;})[0].t;}
 function choose(o){
   if(B.busy)return;
   var turn=B.sc.turns[B.turn];
-  applyResult({score:o.s,reaction:o.s>=2?turn.ack:"Hmm… okay.",better:o.s===3?"":best(turn),feedback:o.why},o.t,true);
+  applyResult({score:o.s,reaction:o.s>=2?turn.ack:"Hmm… okay.",better:o.s===3?"":best(turn),feedback:o.why,model:best(turn)},o.t,true);
 }
 function judgePrompt(sc,turn,answer){
   return "You are judging ONE turn of an English speaking drill inside a game for a Korean cosmetics R&D researcher (OPIc IM3, aiming for IH).\n"+
@@ -1278,7 +1832,7 @@ function submitFree(){
     if(!text){a.focus();return;}
     B.busy=true;var sc=B.sc,turn=sc.turns[B.turn],myB=B;
     var p=$("bPanel");Array.prototype.forEach.call(p.querySelectorAll("button,textarea"),function(n){n.disabled=true;});
-    var wait=el("div","tip","판정 중…");p.appendChild(wait);
+    var wait=el("div","tip",sc.npc+"가 듣고 있습니다…");p.appendChild(wait);
     withTimeout(AI(judgePrompt(sc,turn,text),{schema:JUDGE_SCHEMA,timeoutMs:50000}),55000).then(function(r){
       if(B!==myB)return;
       var txt=(r&&r.text)||"",m=txt.match(/\{[\s\S]*\}/);if(!m)throw {code:"parse",message:"AI 응답 형식을 읽지 못했습니다"};
@@ -1289,7 +1843,7 @@ function submitFree(){
       if(B!==myB)return;
       B.busy=false;
       if(e&&e.code==="not_granted")aiBlocked=true;
-      var note=(e&&e.code==="rate_limited")?"AI 무료 한도가 잠시 찼습니다. 잠시 후 다시 판정하거나 선택지를 골라 주세요.":
+      var note=(e&&e.code==="rate_limited")?"AI 무료 한도가 잠시 찼습니다. 잠시 후 다시 전송하거나 선택지를 골라 주세요.":
         (e&&e.code==="bad_model")?"선택한 모델을 찾을 수 없습니다. 상단의 AI 설정에서 다른 모델을 골라 주세요.":
         (e&&e.code==="bad_key")?"API 키가 올바르지 않거나 권한이 없습니다. 상단의 AI 설정을 확인해 주세요.":
         "AI 판정에 실패했습니다"+((e&&e.message)?" ("+e.message+")":"")+".";
@@ -1305,61 +1859,88 @@ function enLine(dl,label,text,voice){
   dl.appendChild(dd);
 }
 function applyResult(r,answer,hinted){
-  var sc=B.sc,turn=sc.turns[B.turn],n=sc.turns.length;B.phase="result";
+  var sc=B.sc,turn=sc.turns[B.turn],n=sc.turns.length;
   B.total+=r.score;B.xp+=Math.round(r.score*10*(hinted?0.5:1));
-  B.ehp-=100/n*(0.4+0.2*r.score);if(B.turn===n-1&&B.ehp<1)B.ehp=0;
-  if(r.score===1)B.hp-=2;else if(r.score===0)B.hp-=3;else if(r.score===3)B.hp+=1;
-  B.hp=clamp(B.hp,0,6);paintBars();
+  B.ehp=Math.max(0,100-(B.turn+1)/n*100);
+  if(r.score===1)B.hp-=1;else if(r.score===0)B.hp-=2;else if(r.score===3)B.hp+=1;
+  B.hp=clamp(B.hp,1,6);paintBars();
   if(r.score<=1){$("scene").classList.remove("shake");void $("scene").offsetWidth;$("scene").classList.add("shake");}
   var prev=save.dex[turn.key]||0;save.dex[turn.key]=Math.max(prev,r.score===3?2:1);B.got.push(turn);
-  addCard(sc,B.turn,answer,r.better||r.model||"",r.feedback||"",r.score);writeSave();updateHud();
-  setLine(r.reaction);
-  var p=$("bPanel");p.textContent="";
-  var box=el("div","box res");
-  box.appendChild(el("div","verdict s"+r.score,VERDICT[r.score]));
-  var dl=el("dl");
-  dl.appendChild(el("dt",null,"내 답변"));var mine=el("dd",null,answer);mine.lang="en";dl.appendChild(mine);
-  if(r.better&&r.better.trim().toLowerCase()!==answer.trim().toLowerCase())enLine(dl,"이렇게 말하면 더 자연스럽습니다",r.better,"buttery");
-  if(r.feedback){dl.appendChild(el("dt",null,"피드백"));dl.appendChild(el("dd",null,r.feedback));}
-  if(r.model&&r.model!==r.better)enLine(dl,"모범 답안",r.model,"buttery");
-  box.appendChild(dl);
-  var got=el("div","got");got.appendChild(el("b",null,(prev?"표현 복습 ":"새 표현 획득 ")));got.appendChild(document.createTextNode(turn.key+" · "+turn.ko));box.appendChild(got);
-  p.appendChild(box);
-  var nx=el("button","cta",B.hp<=0?"…":(B.turn===n-1?"대화 마치기":"다음"));nx.type="button";
-  nx.addEventListener("click",function(){
-    stopSpeak();
-    if(B.hp<=0){endBattle(false);return;}
-    if(B.turn===n-1){endBattle(true);return;}
-    B.turn++;B.hint=false;setLine(sc.turns[B.turn].npc);buildInput();$("battle").scrollTop=0;
-  });
-  p.appendChild(nx);
+  addCard(sc,B.turn,answer,r.better||r.model||"",r.feedback||"",r.score);
+  B.log.push({idx:B.turn,turn:turn,answer:answer,score:r.score,reaction:r.reaction,better:r.better||"",feedback:r.feedback||"",model:r.model||best(turn),prev:prev,hinted:hinted});
+  writeSave();updateHud();
+  /* Seamless conversation flow: move straight to the next turn, and show full corrections after the conversation ends. */
+  if(B.turn<n-1){
+    B.turn++;B.hint=false;
+    var nextNpc=sc.turns[B.turn].npc;
+    var combined=(r.reaction?(r.reaction.trim()+" "):"")+nextNpc;
+    setLine(combined);
+    buildInput();
+    $("battle").scrollTop=0;
+    return;
+  }
+  setLine(r.reaction||turn.ack||"Thanks for chatting!");
+  endBattle(true);
 }
 function endBattle(win){
-  var sc=B.sc,p=$("bPanel");p.textContent="";B.phase="end";clearInterval(typer);
-  var box=el("div","box");
-  if(win){
-    var max=sc.turns.length*3,ratio=B.total/max,stars=ratio>=0.85?3:(ratio>=0.6?2:1);
-    var lvBefore=level(),first=!save.cleared[sc.id];
-    save.xp+=B.xp;save.cleared[sc.id]=Math.max(save.cleared[sc.id]||0,stars);writeSave();updateHud();
-    $("bLine").textContent=sc.title+" 완료!";
-    box.appendChild(el("div","bigstars","★★★".slice(0,stars)+"☆☆☆".slice(0,3-stars)));
-    box.appendChild(el("div",null,"경험치 +"+B.xp+(level()>lvBefore?"  ·  레벨 업! LV "+level():"")));
-    box.appendChild(el("div","tip",stars===3?"완벽합니다. 이 표현들을 실제로 써 보세요.":"별 3개에 도전하려면 이유나 세부 내용을 한 문장 더 붙여 보세요."));
-    var ul=el("div");ul.style.marginTop="8px";
-    B.got.forEach(function(t){var d=el("div",null);d.appendChild(el("b",null,t.key));d.appendChild(document.createTextNode(" · "+t.ko));ul.appendChild(d);});
-    box.appendChild(ul);p.appendChild(box);
-    var back=el("button","cta","사무실로 돌아가기");back.type="button";
-    back.addEventListener("click",closeBattle);
-    p.appendChild(back);
-  }else{
-    $("bLine").textContent="자신감이 바닥났다…";
-    box.appendChild(el("div",null,"괜찮습니다. 피드백을 떠올리며 심호흡하고 다시 도전해 보세요."));
-    p.appendChild(box);
-    var row=el("div","row");
-    var again=el("button","cta","다시 도전");again.type="button";again.addEventListener("click",function(){startBattle(sc);});
-    var out=el("button","ghost","돌아가기");out.type="button";out.addEventListener("click",closeBattle);
-    row.appendChild(again);row.appendChild(out);p.appendChild(row);
+  var sc=B.sc,p=$("bPanel");p.textContent="";B.phase="end";
+  var n=sc.turns.length,avg=n?(B.total/n):0,ratio=n?(B.total/(n*3)):0;
+  var stars=avg>=EXCELLENT_AVG?3:(ratio>=0.6?2:1);
+  var lvBefore=level();
+  save.xp+=B.xp;
+  save.cleared[sc.id]=Math.max(save.cleared[sc.id]||0,stars);
+  var prevRun=save.dayRun[sc.id];
+  if(!prevRun||avg>prevRun.avg)save.dayRun[sc.id]={stars:stars,avg:avg};
+  var st=epStats(save.ep);
+  if(st.excellent){
+    save.excellentEp[save.ep]=true;
+    if(save.ep<EPISODES.length&&save.unlockedEp<save.ep+1)save.unlockedEp=save.ep+1;
   }
+  writeSave();updateHud();
+
+  var box=el("div","box");
+  box.appendChild(el("div","bigstars","★★★".slice(0,stars)+"☆☆☆".slice(0,3-stars)));
+  box.appendChild(el("div",null,sc.title+" 완료! · 평균 "+avg.toFixed(1)+"/3.0"+(avg>=EXCELLENT_AVG?" (우수 달성!)":" (우수 기준: 2.4 이상)")));
+  box.appendChild(el("div","tip","경험치 +"+B.xp+(level()>lvBefore?"  ·  레벨 업! LV "+level():"")+"  ·  오늘 DAY "+save.ep+" 진행 "+st.done+"/"+st.total));
+  if(st.excellent){
+    var exc=el("div","got");
+    exc.appendChild(el("b",null,"DAY "+save.ep+" 우수 완수! "));
+    exc.appendChild(document.createTextNode(save.ep<EPISODES.length?("새로운 DAY "+(save.ep+1)+" 시뮬레이션이 열렸습니다!"):("모든 DAY 시뮬레이션을 마스터했습니다!")));
+    box.appendChild(exc);
+  }
+  p.appendChild(box);
+
+  /* Turn-by-turn full correction report */
+  p.appendChild(el("div","dexgrp","대화 전체 교정 리포트 ("+B.log.length+"턴)"));
+  B.log.forEach(function(item){
+    var card=el("div","box res");
+    card.appendChild(el("div","verdict s"+item.score,"TURN "+(item.idx+1)+" · "+VERDICT[item.score]+" ("+item.score+"/3)"));
+    var dl=el("dl");
+    dl.appendChild(el("dt",null,sc.npc+"의 말"));var qd=el("dd",null,item.turn.npc);qd.lang="en";dl.appendChild(qd);
+    dl.appendChild(el("dt",null,"내가 한 말"));var mine=el("dd",null,item.answer);mine.lang="en";dl.appendChild(mine);
+    if(item.better&&item.better.trim().toLowerCase()!==item.answer.trim().toLowerCase())enLine(dl,"이렇게 말하면 더 자연스럽습니다",item.better,"buttery");
+    if(item.feedback){dl.appendChild(el("dt",null,"AI 피드백"));dl.appendChild(el("dd",null,item.feedback));}
+    if(item.model&&item.model!==item.better)enLine(dl,"모범 답안",item.model,"buttery");
+    card.appendChild(dl);
+    var got=el("div","got");got.appendChild(el("b",null,(item.prev?"표현 복습 ":"새 표현 획득 ")));got.appendChild(document.createTextNode(item.turn.key+" · "+item.turn.ko));card.appendChild(got);
+    p.appendChild(card);
+  });
+
+  var row=el("div","row");
+  if(stars<3){
+    var again=el("button","ghost","다시 도전 (우수 노리기)");again.type="button";
+    again.addEventListener("click",function(){startBattle(sc);});
+    row.appendChild(again);
+  }
+  if(st.excellent&&save.ep<EPISODES.length){
+    var nextEp=el("button","cta","DAY "+(save.ep+1)+" 시뮬레이션 시작");nextEp.type="button";
+    nextEp.addEventListener("click",function(){closeBattle(true);startDayEpisode(save.ep+1,false);});
+    row.appendChild(nextEp);
+  }
+  var back=el("button",st.excellent&&save.ep<EPISODES.length?"ghost":"cta","사무실로 돌아가기");back.type="button";
+  back.addEventListener("click",function(){closeBattle();});
+  row.appendChild(back);
+  p.appendChild(row);
   $("battle").scrollTop=0;
 }
 var quitArm=0;
@@ -1369,7 +1950,7 @@ function quitClick(){
   quitArm=Date.now();b.textContent="한 번 더 누르면 중단합니다";
   setTimeout(function(){if(quitArm&&Date.now()-quitArm>=3900){quitArm=0;b.textContent="대화 중단";}},4000);
 }
-function closeBattle(){clearInterval(typer);quitArm=0;$("btnQuit").textContent="대화 중단";stopSpeak();if(listening&&DICT){try{DICT.stop().catch(function(){});}catch(e){}}B=null;$("battle").classList.add("hide");mode="map";addMin(20);checkEod();}
+function closeBattle(skipMin){clearInterval(typer);quitArm=0;$("btnQuit").textContent="대화 중단";stopSpeak();if(listening&&DICT){try{DICT.stop().catch(function(){});}catch(e){}}B=null;$("battle").classList.add("hide");mode="map";if(!skipMin){addMin(15);checkEod();}}
 
 /* ---------- dex ---------- */
 function openDex(){
@@ -1546,7 +2127,75 @@ joyMove.addEventListener("click",function(e){e.stopPropagation();});
 $("dialog").addEventListener("click",function(){if(mode==="dialog")nextDialog();});
 window.addEventListener("resize",fit);
 if(window.ResizeObserver){try{new ResizeObserver(fit).observe($("stage"));}catch(e){}}
-$("bSpeak").addEventListener("click",function(){if(B)speak(B.line,B.sc.voice,true);});
+/* ---------- schedule & Day simulation switcher ---------- */
+function openSchedule(){
+  if(mode!=="map")return;
+  mode="schedule";held=null;
+  renderSchedule();
+  $("schedule").classList.remove("hide");$("schedule").scrollTop=0;
+}
+function closeSchedule(){$("schedule").classList.add("hide");mode="map";}
+function renderSchedule(){
+  var body=$("schBody");body.textContent="";
+  var ep=EPISODES[save.ep-1],st=epStats(save.ep),list=epScenarios(save.ep).slice().sort(function(a,b){return a.from-b.from;});
+  var sum=el("div","box");
+  sum.appendChild(el("b",null,ep.name));
+  sum.appendChild(el("div","tip","현재 시각 "+clockText(save.min)+" (10배속) · 완료 "+st.done+"/"+st.total+" · 평균 "+(st.done?st.avg.toFixed(1):"0.0")+"/3.0"));
+  sum.appendChild(el("div","tip",st.excellent?"오늘의 모든 상황을 우수하게 완수했습니다! 다음 DAY 시뮬레이션이 열렸습니다.":"모든 상황을 완료하고 평균 2.4/3.0 이상(전 항목 ★2 이상)을 달성하면 다음 DAY가 열립니다."));
+  body.appendChild(sum);
+
+  var box=el("div","box");
+  list.forEach(function(s){
+    var row=el("div","schit"),left=el("div");
+    left.appendChild(el("div",null,s.title));
+    var who=s.ch==="myphone"?"내 자리 전화":(s.ch==="phone"?"Jake 자리 전화":s.npc);
+    left.appendChild(el("div","meta",clockText(s.from)+"~"+clockText(s.to)+" · "+who));
+    row.appendChild(left);
+    var r=save.dayRun[s.id],b;
+    if(r&&r.avg>=EXCELLENT_AVG)b=el("span","badge ok","우수 ★★★ ("+r.avg.toFixed(1)+")");
+    else if(r)b=el("span","badge mid","완료 "+r.avg.toFixed(1)+" · 재도전");
+    else if(save.min>=s.from&&save.min<s.to)b=el("span","badge now","진행 가능 !");
+    else if(save.min<s.from)b=el("span","badge wait","예정 "+clockText(s.from));
+    else b=el("span","badge wait","시간 종료");
+    row.appendChild(b);
+    box.appendChild(row);
+  });
+  body.appendChild(box);
+
+  var act=el("div","row");
+  var nxt=nextPendingScenario();
+  if(nxt){
+    var jb=el("button","cta","다음 일정으로 이동 ("+clockText(nxt.from)+")");jb.type="button";
+    jb.addEventListener("click",function(){save.min=nxt.from;writeSave();paintClock();closeSchedule();showDialog([clockText(nxt.from)+"이 됐다.",nxt.title+" 상황이 시작됐다!"]);});
+    act.appendChild(jb);
+  }
+  if(st.allDone||save.min>=EOD){
+    var fin=el("button","cta",st.excellent?"오늘 퇴근하고 결과 보기":"오늘 마감하고 다시 도전");fin.type="button";
+    fin.addEventListener("click",function(){closeSchedule();finishDayAtDoor();});
+    act.appendChild(fin);
+  }else{
+    var rep=el("button","ghost","오늘 처음부터 다시");rep.type="button";
+    rep.addEventListener("click",function(){closeSchedule();startDayEpisode(save.ep,true);});
+    act.appendChild(rep);
+  }
+  body.appendChild(act);
+
+  body.appendChild(el("div","dexgrp","DAY 시뮬레이션 선택"));
+  var epBox=el("div","box");epBox.style.display="flex";epBox.style.flexDirection="column";epBox.style.gap="8px";
+  EPISODES.forEach(function(e){
+    var unlocked=e.day<=save.unlockedEp,cur=e.day===save.ep,mastered=!!save.excellentEp[e.day];
+    var b=el("button",cur?"cta":"ghost",(unlocked?"":"🔒 ")+e.name+(mastered?" ★우수":"")+(cur?" (진행 중)":""));
+    b.type="button";b.disabled=!unlocked;
+    if(!unlocked)b.title="이전 DAY를 우수하게 완수하면 열립니다";
+    b.addEventListener("click",function(){if(!unlocked)return;closeSchedule();startDayEpisode(e.day,cur);});
+    epBox.appendChild(b);
+  });
+  body.appendChild(epBox);
+}
+
+$("bSpeak").addEventListener("click",function(){ensureAudio();if(B)speak(B.line,B.sc.voice,true);});
+$("hudClock").addEventListener("click",openSchedule);
+$("schClose").addEventListener("click",closeSchedule);
 $("btnDex").addEventListener("click",openDex);
 $("btnAi").addEventListener("click",openSettings);
 $("cfgClose").addEventListener("click",closeSettings);
@@ -1555,17 +2204,19 @@ $("btnReview").addEventListener("click",openReview);
 $("rvClose").addEventListener("click",closeReview);
 $("btnQuit").addEventListener("click",quitClick);
 $("dexClose").addEventListener("click",function(){$("dex").classList.add("hide");mode="map";});
-$("btnSound").addEventListener("click",function(){save.sound=!save.sound;if(!save.sound)stopSpeak();writeSave();updateHud();});
+$("btnSound").addEventListener("click",function(){ensureAudio();save.sound=!save.sound;if(!save.sound)stopSpeak();writeSave();updateHud();});
+window.addEventListener("pointerdown",ensureAudio,{passive:true});
 $("btnStart").addEventListener("click",function(){
-  cfgRead();
+  ensureAudio();cfgRead();
   if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   $("title").classList.add("hide");mode="map";
   var nd=dueCards().length;
   if(nd)showDialog(["복습할 카드가 "+nd+"장 있다.","잊어버리기 전에 먼저 보고 가자."],openReview);
-  else if(!clearedCount()&&!save.xp)showDialog(["오전 8시 40분, 사무실에 도착했다.","바닥을 누르면 걸어가고, 화면을 끌면 둘러본다. 느낌표가 뜬 동료를 눌러 말을 걸어 보자.","MY DESK 표시가 내 자리다. 오른쪽 통로 너머는 실험실이다."]);
+  else if(!clearedCount()&&!save.xp)showDialog(["DAY 1 오전 8시 40분, 화장품 연구실에 출근했다.","사무실 시계는 10배속으로 흐른다. 움직이는 동료나 울리는 전화를 눌러 대화를 시작해 보자.","상단 시계를 누르면 오늘 일정표와 다음 일정 이동, DAY 전환이 가능하다."]);
 });
 $("btnReset").addEventListener("click",function(){
-  save={xp:0,cleared:{},dex:{},sound:save.sound,done:false,cards:[],day:1,min:520,joy:save.joy};writeSave();updateHud();
+  save={xp:0,cleared:{},dex:{},sound:save.sound,done:false,cards:[],day:1,min:520,joy:save.joy,ep:1,unlockedEp:1,dayRun:{},excellentEp:{}};
+  resetPositions();writeSave();updateHud();
   $("btnStart").textContent="출근하기";$("btnReset").classList.add("hide");
 });
 
@@ -1576,6 +2227,9 @@ if("speechSynthesis" in window){ssPick();try{speechSynthesis.addEventListener("v
 paintTts();
 $("cfgKey").value=cfg.key;
 cfgFillModels(PRESET_MODELS,false);
+if($("cfgTtsSel"))$("cfgTtsSel").value=cfg.ttsMode||"gemini";
+cfgFillTtsModels(PRESET_TTS_MODELS);
+syncTtsUi();
 $("cfgEye").addEventListener("click",function(){
   var k=$("cfgKey"),show=k.type==="password";
   k.type=show?"text":"password";$("cfgEye").textContent=show?"숨김":"보기";
@@ -1586,11 +2240,13 @@ $("cfgModelSel").addEventListener("change",function(){
   else{inp.classList.add("hide");inp.value=sel.value;cfgRead();}
 });
 $("cfgModel").addEventListener("change",cfgRead);
+if($("cfgTtsSel"))$("cfgTtsSel").addEventListener("change",cfgRead);
+if($("cfgTtsModelSel"))$("cfgTtsModelSel").addEventListener("change",cfgRead);
 $("cfgSave").addEventListener("click",cfgTest);$("cfgListBtn").addEventListener("click",cfgList);
 initCaps();
 updateHud();init3d();
 setInterval(function(){if(mode==="map")updateHud();},30000);
-if(!cfg.key)cfgInfo("API 키를 넣으면 AI 교정이 켜집니다. 키는 이 기기의 브라우저에만 저장됩니다.");
+if(!cfg.key)cfgInfo("API 키를 넣으면 AI 교정과 Gemini AI 음성이 켜집니다. 키는 이 기기의 브라우저에만 저장됩니다.");
 else cfgInfo("저장된 키가 있습니다. 모델: "+cfg.model+" · 필요하면 연결 테스트를 눌러 확인하세요.","ok");
 requestAnimationFrame(frame);
 </script>
