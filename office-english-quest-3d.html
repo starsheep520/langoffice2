@@ -176,6 +176,13 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
 #names span.sit{background:rgba(244,241,230,.9);color:var(--ink)}
 #gl{position:absolute;inset:0;width:100%;height:100%;display:block}
 #mini{position:absolute;right:8px;top:8px;width:168px;height:91px;image-rendering:pixelated;image-rendering:crisp-edges;border:2px solid var(--ink);border-radius:6px;opacity:.92;z-index:1;cursor:pointer}
+#stageClock{position:absolute;left:calc(8px + env(safe-area-inset-left));top:8px;z-index:2;
+  background:rgba(15,20,34,.86);border:2px solid var(--line);border-radius:8px;padding:4px 10px 5px;
+  display:flex;flex-direction:column;align-items:flex-start;line-height:1.1;box-shadow:0 2px 8px rgba(0,0,0,.35);cursor:pointer}
+#stageClock .sc-day{font-family:var(--display);font-size:10px;color:var(--amber);letter-spacing:.5px}
+#stageClock .sc-time{font-family:var(--display);font-size:20px;color:#9fe6dc;letter-spacing:1.5px;text-shadow:0 0 8px rgba(42,161,152,.55);margin-top:2px}
+#stageClock .sc-col{animation:blinkColon 1.2s steps(2,start) infinite}
+@keyframes blinkColon{50%{opacity:.28}}
 #joy{position:absolute;width:116px;height:116px;border-radius:50%;background:rgba(27,34,51,.32);border:2px solid rgba(255,255,255,.55);z-index:1;touch-action:none}
 #joyKnob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:rgba(255,255,255,.55);border:2px solid rgba(27,34,51,.5);pointer-events:none}
 #joyMove{position:absolute;right:-8px;top:-8px;width:36px;height:36px;border-radius:50%;background:rgba(27,34,51,.7);border:2px solid rgba(255,255,255,.6);color:#fff;font-size:16px;line-height:1;padding:0;touch-action:none}
@@ -191,6 +198,8 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
   #hud .hbtn{padding:2px 7px;font-size:12px;background:rgba(38,47,71,.7)}
   #hud .hbtn.due{background:var(--amber)}
   #mini{width:120px;height:65px;top:calc(6px + env(safe-area-inset-top))}
+  #stageClock{top:calc(44px + env(safe-area-inset-top));padding:3px 8px}
+  #stageClock .sc-time{font-size:16px}
 }
 #dialog{z-index:2;bottom:calc(12px + env(safe-area-inset-bottom));left:max(calc(8px + env(safe-area-inset-left)),calc(50% - 250px));right:max(calc(8px + env(safe-area-inset-right)),calc(50% - 250px))}
 .hbtn.ai-on{border-color:var(--teal);color:#9fe6dc}
@@ -229,6 +238,10 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
   </div>
   <div id="stage">
     <canvas id="gl" aria-label="1인칭 3D 사무실. 바닥이나 사람을 누르면 이동하고, 끌면 둘러봅니다."></canvas>
+    <button id="stageClock" type="button" aria-label="사무실 전자시계. 누르면 오늘 일정표를 엽니다." title="오늘 일정표 및 Day 선택">
+      <span class="sc-day" id="scDay">DAY 1 · 0/5</span>
+      <span class="sc-time"><span id="scHH">08</span><span class="sc-col">:</span><span id="scMM">40</span></span>
+    </button>
     <canvas id="mini" width="96" height="52" aria-label="미니맵. 누르면 그곳으로 이동합니다."></canvas>
     <div id="joy" class="hide"><div id="joyKnob"></div><button id="joyMove" type="button" aria-label="조이스틱 위치 옮기기">✥</button></div>
     <div id="sa"></div>
@@ -819,8 +832,12 @@ function nextPendingScenario(){
 }
 function clockText(m){var hh=Math.floor(m/60),mm=m%60;return (hh<10?"0":"")+hh+":"+(mm<10?"0":"")+mm;}
 function paintClock(){
-  var st=epStats(save.ep);
-  $("hudClock").textContent="DAY "+save.ep+" "+clockText(save.min)+" ("+st.done+"/"+st.total+")";
+  var st=epStats(save.ep),hh=Math.floor(save.min/60),mm=save.min%60;
+  var hs=(hh<10?"0":"")+hh,ms=(mm<10?"0":"")+mm;
+  $("hudClock").textContent="DAY "+save.ep+" "+hs+":"+ms+" ("+st.done+"/"+st.total+")";
+  if($("scDay"))$("scDay").textContent="DAY "+save.ep+" · "+st.done+"/"+st.total;
+  if($("scHH"))$("scHH").textContent=hs;
+  if($("scMM"))$("scMM").textContent=ms;
 }
 function paintAiBtn(){
   var b=$("btnAi");if(!b)return;
@@ -2076,7 +2093,7 @@ window.addEventListener("keyup",function(e){var km=keyMove(e);if(km&&km===held)h
 window.addEventListener("blur",function(){held=null;});
 var drag=null;
 $("stage").addEventListener("pointerdown",function(e){
-  if(e.target&&e.target.closest&&(e.target.closest("#dialog")||e.target.closest("#mini")))return;
+  if(e.target&&e.target.closest&&(e.target.closest("#dialog")||e.target.closest("#mini")||e.target.closest("#stageClock")))return;
   if(mode==="dialog"){nextDialog();return;}
   if(mode!=="map")return;
   drag={x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};
@@ -2195,6 +2212,7 @@ function renderSchedule(){
 
 $("bSpeak").addEventListener("click",function(){ensureAudio();if(B)speak(B.line,B.sc.voice,true);});
 $("hudClock").addEventListener("click",openSchedule);
+$("stageClock").addEventListener("click",function(e){e.stopPropagation();openSchedule();});
 $("schClose").addEventListener("click",closeSchedule);
 $("btnDex").addEventListener("click",openDex);
 $("btnAi").addEventListener("click",openSettings);
