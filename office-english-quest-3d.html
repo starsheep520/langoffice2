@@ -526,7 +526,7 @@ var OBJ_TEXT={
 var NPCS=[
   {id:"mina",name:"Mina",x:7,y:10,dir:"left",idle:["MINA: Sorry, I'm in the middle of something.","Mina는 지금 바쁘다. 시간이 지나면 다시 와 보자."]},
   {id:"jake",name:"Jake",x:9,y:3,dir:"down",idle:["JAKE: Catch you later!","Jake는 지금 딱히 할 얘기가 없는 것 같다."]},
-  {id:"sora",name:"Sora",x:5,y:10,dir:"right",idle:["SORA: I'm swamped right now. Talk later?","Sora는 일에 파묻혀 있다. swamped는 일이 몰려 정신없다는 뜻이다."]},
+  {id:"sora",name:"Sora",x:4,y:9,dir:"right",idle:["SORA: I'm swamped right now. Talk later?","Sora는 일에 파묻혀 있다. swamped는 일이 몰려 정신없다는 뜻이다."]},
   {id:"diane",name:"Diane",x:10,y:8,dir:"left",idle:["DIANE: Sorry, I'm tied up right now.","팀장님은 오후에 시간이 난다."]},
   {id:"phone",name:"전화",x:7,y:6,obj:true,idle:["Jake 자리의 전화기는 조용하다."]},
   {id:"myphone",name:"내 전화",x:7,y:4,obj:true,mine:true,chance:0.55,idle:["내 자리다. 가끔 이 전화로 외부 전화가 걸려 온다.","\"I'll be at my desk if you need me.\" (필요하면 제 자리에 있을게요.)"]}
@@ -579,8 +579,8 @@ var AI=null,aiBlocked=false,DICT=null,TTS=null,listening=false,dictBase="";
 function aiUsable(){return !!AI&&!aiBlocked;}
 function canSpeak(){return !!TTS||("speechSynthesis" in window);}
 /* ---------- standalone adapters: Gemini API, browser speech ---------- */
-var CFG_KEY="officeEnglishQuest.cfg",DEFAULT_MODEL="gemini-3.8-flash";
-var PRESET_MODELS=["gemini-3.8-flash","gemini-flash-latest","gemini-2.5-flash-lite"];
+var CFG_KEY="officeEnglishQuest.cfg",DEFAULT_MODEL="gemini-3.1-flash-lite";
+var PRESET_MODELS=["gemini-3.1-flash-lite","gemini-3.8-flash","gemini-flash-latest"];
 var cfg={key:"",model:DEFAULT_MODEL};
 try{var c0=JSON.parse(localStorage.getItem(CFG_KEY)||"null");if(c0){cfg.key=c0.key||"";cfg.model=c0.model||cfg.model;}}catch(e){}
 var GAPI="https://generativelanguage.googleapis.com/v1beta/";
@@ -737,6 +737,7 @@ function openSettings(){
 }
 function closeSettings(){
   cfgRead();
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   $("cfgSlotTitle").appendChild($("cfgBox"));
   $("settings").classList.add("hide");mode="map";
 }
@@ -913,7 +914,7 @@ function update(dt){
   clockAcc+=dt;
   if(clockAcc>=1000){clockAcc-=1000;if(save.min<EOD){save.min++;paintClock();if(save.min%15===0)writeSave();}checkEod();if(mode!=="map")return;}
   if(player.moving){
-    player.t+=dt/1050;
+    player.t+=dt/550;
     if(player.t>=1){player.t=0;player.moving=false;player.fx=player.x;player.fy=player.y;player.px=player.x*T;player.py=player.y*T;}
     else{player.px=(player.fx+(player.x-player.fx)*player.t)*T;player.py=(player.fy+(player.y-player.fy)*player.t)*T;player.step=player.t<.5?1:2;}
   }
@@ -1152,9 +1153,14 @@ function frame(t){
 var dq=[],dDone=null;
 function showDialog(lines,done){dq=lines.slice();dDone=done||null;mode="dialog";held=null;$("dialog").classList.remove("hide");nextDialog();}
 function nextDialog(){
+  stopSpeak();
   if(!dq.length){$("dialog").classList.add("hide");mode="map";var f=dDone;dDone=null;if(f)f();return;}
   var line=dq.shift(),m=/^([A-Z ]+): (.*)$/.exec(line);
   $("dWho").textContent=m?m[1]:"";$("dText").textContent=m?m[2]:line;
+  var sp="";
+  if(m&&/[A-Za-z]{2}/.test(m[2])&&!/[가-힣]/.test(m[2]))sp=m[2];
+  else{var qm=/"([A-Za-z][^"]+)"/.exec(line);if(qm)sp=qm[1];}
+  if(sp)speak(sp,"buttery");
 }
 function interact(){
   if(mode==="dialog"){nextDialog();return;}
@@ -1471,17 +1477,22 @@ function renderReview(){
 }
 
 /* ---------- input wiring ---------- */
-var KEYMOVE={ArrowUp:"fwd",ArrowDown:"back",w:"fwd",s:"back"},KEYTURN={ArrowLeft:1,ArrowRight:-1,a:1,d:-1};
-function typing(e){var t=e.target;return t&&(t.tagName==="TEXTAREA"||t.tagName==="INPUT");}
+var KEYMOVE={ArrowUp:"fwd",ArrowDown:"back",KeyW:"fwd",KeyS:"back",w:"fwd",s:"back",W:"fwd",S:"back"};
+var KEYTURN={ArrowLeft:1,ArrowRight:-1,KeyA:1,KeyD:-1,a:1,d:-1,A:1,D:-1};
+function keyMove(e){return KEYMOVE[e.code]||KEYMOVE[e.key]||null;}
+function keyTurn(e){return KEYTURN[e.code]||KEYTURN[e.key]||0;}
+function typing(e){var t=e.target;return t&&(t.tagName==="TEXTAREA"||t.tagName==="INPUT"||t.tagName==="SELECT");}
 window.addEventListener("keydown",function(e){
   if(typing(e))return;
   if(mode==="map"||mode==="dialog"){
-    if(KEYMOVE[e.key]){e.preventDefault();if(mode==="map")held=KEYMOVE[e.key];return;}
-    if(KEYTURN[e.key]){e.preventDefault();if(mode==="map"&&!e.repeat){path=[];goal=null;yawT=(Math.round(yawT/(Math.PI/2))+KEYTURN[e.key])*(Math.PI/2);}return;}
-    if(e.key===" "||e.key==="Enter"||e.key==="z"){e.preventDefault();if(!e.repeat){if(mode==="map")player.dir=cardinal(yawT);interact();}}
+    var km=keyMove(e),kt=keyTurn(e);
+    if(km){e.preventDefault();if(mode==="map")held=km;return;}
+    if(kt){e.preventDefault();if(mode==="map"&&!e.repeat){path=[];goal=null;yawT=(Math.round(yawT/(Math.PI/2))+kt)*(Math.PI/2);}return;}
+    if(e.code==="Space"||e.key===" "||e.key==="Enter"||e.code==="KeyZ"||e.key==="z"||e.key==="Z"||(mode==="dialog"&&e.key==="Escape")){e.preventDefault();if(!e.repeat){if(mode==="map")player.dir=cardinal(yawT);interact();}}
   }
 });
-window.addEventListener("keyup",function(e){if(KEYMOVE[e.key]===held)held=null;});
+window.addEventListener("keyup",function(e){var km=keyMove(e);if(km&&km===held)held=null;});
+window.addEventListener("blur",function(){held=null;});
 var drag=null;
 $("stage").addEventListener("pointerdown",function(e){
   if(e.target&&e.target.closest&&(e.target.closest("#dialog")||e.target.closest("#mini")))return;
@@ -1547,6 +1558,7 @@ $("dexClose").addEventListener("click",function(){$("dex").classList.add("hide")
 $("btnSound").addEventListener("click",function(){save.sound=!save.sound;if(!save.sound)stopSpeak();writeSave();updateHud();});
 $("btnStart").addEventListener("click",function(){
   cfgRead();
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
   $("title").classList.add("hide");mode="map";
   var nd=dueCards().length;
   if(nd)showDialog(["복습할 카드가 "+nd+"장 있다.","잊어버리기 전에 먼저 보고 가자."],openReview);
