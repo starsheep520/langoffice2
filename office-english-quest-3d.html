@@ -111,6 +111,15 @@ button:focus-visible,textarea:focus-visible{outline:3px solid var(--amber);outli
 .row .cta{flex:1;font-size:15px;padding:10px 12px;min-width:110px}
 .mic{background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:10px;padding:10px 12px;font-weight:700}
 .mic.on{background:var(--bad);color:#fff;border-color:#8c2f20}
+.mic-meter{display:flex;align-items:center;gap:10px;background:#111726;border:2px solid var(--teal);border-radius:10px;padding:7px 12px;color:var(--panel);font-size:13px}
+.mic-meter.loud{border-color:var(--good);box-shadow:0 0 10px rgba(63,166,106,.35)}
+.mic-meter .mdot{width:10px;height:10px;border-radius:50%;background:var(--bad);flex:none;animation:micPulse 1s infinite}
+.mic-meter.loud .mdot{background:var(--good)}
+@keyframes micPulse{50%{opacity:.3;transform:scale(.82)}}
+.mic-meter .mbars{display:flex;align-items:center;gap:3px;height:24px;flex:none}
+.mic-meter .mbars i{display:block;width:4px;height:4px;border-radius:2px;background:var(--teal);transition:height .06s linear,background-color .12s}
+.mic-meter.loud .mbars i{background:var(--good)}
+.mic-meter .mtxt{flex:1;min-width:0;font-size:12px;color:#cfd6e6}
 .tip{font-size:12px;color:var(--mute)}
 .choice{display:block;width:100%;text-align:left;background:var(--panel);color:var(--ink);border:3px solid var(--ink);
   border-radius:8px;padding:10px 12px;font-size:15px;line-height:1.4}
@@ -1055,30 +1064,157 @@ function prefetchTts(text,voice){
   if(!save.sound||!geminiTtsAllowed()||!text)return;
   fetchGeminiTts(text,voice).catch(function(){});
 }
+var MIC_SILENCE_MS=10000;
 function makeDict(){
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
-  var r=null,cbP=null,cbF=null,cbS=null;
-  return {onPartial:function(f){cbP=f;},onFinal:function(f){cbF=f;},onState:function(f){cbS=f;},
-    start:function(){return new Promise(function(res,rej){
-      var started=false;
-      try{r=new SR();r.lang="en-US";r.interimResults=true;r.continuous=false;
-        r.onstart=function(){started=true;if(cbS)cbS({state:"listening"});res();};
-        r.onresult=function(e){
-          var fin="",intr="";
-          for(var i=e.resultIndex;i<e.results.length;i++){
-            var seg=(e.results[i][0]&&e.results[i][0].transcript)||"";
-            if(e.results[i].isFinal)fin+=(fin?" ":"")+seg;else intr+=(intr?" ":"")+seg;
-          }
-          if(fin&&cbF)cbF({text:fin.trim()});
-          if(intr&&cbP)cbP({text:intr.trim()});
-        };
-        r.onerror=function(e){var c=e&&e.error;if(!started)rej({code:(c==="not-allowed"||c==="service-not-allowed")?"not_granted":"dismissed"});};
-        r.onend=function(){if(cbS)cbS({state:"idle",reason:"stopped"});};
-        r.start();
-      }catch(e){rej({code:"dismissed"});}
-    });},
-    stop:function(){return new Promise(function(res){if(!r){res();return;}var t=setTimeout(res,1500);
-      try{r.addEventListener("end",function(){clearTimeout(t);res();},{once:true});r.stop();}catch(e){clearTimeout(t);res();}});}};
+  var r=null,cbP=null,cbF=null,cbS=null,cbFlush=null;
+  var want=false,lastAct=0,silTimer=null,reTimer=null,sess=0;
+  function clearTimers(){if(silTimer){clearTimeout(silTimer);silTimer=null;}if(reTimer){clearTimeout(reTimer);reTimer=null;}}
+  function touch(){
+    lastAct=Date.now();
+    if(silTimer)clearTimeout(silTimer);
+    if(want){
+      silTimer=setTimeout(function(){
+        if(want&&Date.now()-lastAct>=MIC_SILENCE_MS-150){api.stop().catch(function(){});}
+      },MIC_SILENCE_MS);
+    }
+  }
+  function spawn(mySess,onFirstStart,onFirstErr){
+    try{
+      r=new SR();r.lang="en-US";r.interimResults=true;r.continuous=true;
+      var opened=false;
+      r.onstart=function(){
+        if(mySess!==sess)return;
+        opened=true;touch();
+        if(onFirstStart){var f=onFirstStart;onFirstStart=null;f();}
+        if(cbS)cbS({state:"listening"});
+      };
+      r.onsoundstart=function(){if(mySess===sess)touch();};
+      r.onspeechstart=function(){if(mySess===sess)touch();};
+      r.onresult=function(e){
+        if(mySess!==sess)return;
+        touch();
+        var fin="",intr="";
+        for(var i=e.resultIndex;i<e.results.length;i++){
+          var seg=(e.results[i][0]&&e.results[i][0].transcript)||"";
+          if(e.results[i].isFinal)fin+=(fin?" ":"")+seg;else intr+=(intr?" ":"")+seg;
+        }
+        if(fin&&cbF)cbF({text:fin.trim()});
+        if(intr&&cbP)cbP({text:intr.trim()});
+        micPulseLevel=Math.max(micPulseLevel,0.55);
+      };
+      r.onerror=function(e){
+        if(mySess!==sess)return;
+        var c=e&&e.error;
+        if(c==="not-allowed"||c==="service-not-allowed"||c==="audio-capture"){
+          want=false;clearTimers();
+          if(!opened&&onFirstErr){var fe=onFirstErr;onFirstErr=null;fe({code:"not_granted"});}
+          if(cbS)cbS({state:"idle",reason:c});
+          return;
+        }
+        if(c==="no-speech")return; /* keep listening through pauses until MIC_SILENCE_MS */
+        if(!opened&&onFirstErr){want=false;clearTimers();var fe2=onFirstErr;onFirstErr=null;fe2({code:"dismissed"});}
+      };
+      r.onend=function(){
+        if(mySess!==sess)return;
+        if(cbFlush)cbFlush();
+        if(want&&Date.now()-lastAct<MIC_SILENCE_MS-200){
+          reTimer=setTimeout(function(){if(want&&mySess===sess)spawn(mySess,null,null);},160);
+          return;
+        }
+        want=false;clearTimers();r=null;
+        if(cbS)cbS({state:"idle",reason:"stopped"});
+      };
+      r.start();
+    }catch(e){
+      want=false;clearTimers();
+      if(onFirstErr)onFirstErr({code:"dismissed"});
+      if(cbS)cbS({state:"idle",reason:"error"});
+    }
+  }
+  var api={
+    onPartial:function(f){cbP=f;},onFinal:function(f){cbF=f;},onState:function(f){cbS=f;},onFlush:function(f){cbFlush=f;},
+    keepAlive:function(){if(want)touch();},
+    lastActivity:function(){return lastAct;},
+    start:function(){
+      return new Promise(function(res,rej){
+        clearTimers();want=true;sess++;lastAct=Date.now();
+        spawn(sess,res,rej);
+      });
+    },
+    stop:function(){
+      want=false;clearTimers();var cur=r;r=null;sess++;
+      return new Promise(function(res){
+        if(cbFlush)cbFlush();
+        if(cbS)cbS({state:"idle",reason:"stopped"});
+        if(!cur){res();return;}
+        var t=setTimeout(res,800);
+        try{cur.onend=function(){clearTimeout(t);res();};cur.stop();}catch(e){clearTimeout(t);res();}
+      });
+    }
+  };
+  return api;
+}
+/* Live microphone level meter using Web Audio AnalyserNode (graceful pulse fallback if getUserMedia unavailable). */
+var micStream=null,micSrcNode=null,micAnalyser=null,micData=null,micRaf=0,micPulseLevel=0;
+function startMicMeter(){
+  stopMicMeter();
+  micPulseLevel=0;
+  var runLoop=function(){
+    if(!listening){stopMicMeter();return;}
+    var lvl=0;
+    if(micAnalyser&&micData){
+      micAnalyser.getByteTimeDomainData(micData);
+      var sum=0;for(var i=0;i<micData.length;i++){var v=(micData[i]-128)/128;sum+=v*v;}
+      lvl=Math.min(1,Math.sqrt(sum/micData.length)*4.2);
+    }else{
+      micPulseLevel*=0.88;
+      lvl=micPulseLevel;
+    }
+    if(lvl>0.12&&DICT&&DICT.keepAlive)DICT.keepAlive();
+    paintMicMeter(lvl);
+    micRaf=requestAnimationFrame(runLoop);
+  };
+  micRaf=requestAnimationFrame(runLoop);
+  try{
+    if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
+      navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}).then(function(stream){
+        if(!listening){stream.getTracks().forEach(function(t){t.stop();});return;}
+        var ctx=ensureAudio();
+        if(!ctx){stream.getTracks().forEach(function(t){t.stop();});return;}
+        micStream=stream;
+        micSrcNode=ctx.createMediaStreamSource(stream);
+        micAnalyser=ctx.createAnalyser();micAnalyser.fftSize=256;micAnalyser.smoothingTimeConstant=0.55;
+        micSrcNode.connect(micAnalyser);
+        micData=new Uint8Array(micAnalyser.fftSize);
+      },function(){/* Fallback to speech-event pulse animation if getUserMedia is unavailable */});
+    }
+  }catch(e){}
+}
+function stopMicMeter(){
+  if(micRaf){cancelAnimationFrame(micRaf);micRaf=0;}
+  if(micSrcNode){try{micSrcNode.disconnect();}catch(e){}micSrcNode=null;}
+  micAnalyser=null;micData=null;micPulseLevel=0;
+  if(micStream){try{micStream.getTracks().forEach(function(t){t.stop();});}catch(e){}micStream=null;}
+}
+function paintMicMeter(lvl){
+  var box=$("micMeter");if(!box)return;
+  var loud=lvl>0.09;
+  box.classList.toggle("loud",loud);
+  var bars=box.querySelectorAll(".mbars i"),w=[0.45,0.75,1,0.85,1,0.7,0.45];
+  var t=performance.now()/220;
+  for(var i=0;i<bars.length;i++){
+    var idle=4+Math.sin(t+i*0.9)*1.6;
+    var h=loud?clamp(5+lvl*22*w[i]+Math.sin(t*3+i)*2,5,24):clamp(idle,3,7);
+    bars[i].style.height=h.toFixed(1)+"px";
+  }
+  var txt=$("micStatus");if(!txt)return;
+  if(loud){txt.textContent="소리 입력 중… 영어로 계속 말씀하세요";}
+  else{
+    var silentMs=DICT&&DICT.lastActivity?(Date.now()-DICT.lastActivity()):0;
+    var rem=Math.max(1,Math.ceil((MIC_SILENCE_MS-silentMs)/1000));
+    txt.textContent=silentMs>3500?("잠시 생각 중… ("+rem+"초 후 자동 종료 · '답하기' 가능)"):"마이크 켜짐 · 영어로 말씀하세요 (공백 10초 허용)";
+  }
 }
 function initCaps(){
   AI=cfg.key?function(p,o){return gemini(p,o);}:null;aiBlocked=false;TTS=null;
@@ -1086,7 +1222,13 @@ function initCaps(){
     if(DICT){
       DICT.onPartial(function(p){var a=$("ans");if(a)a.value=(dictBase+" "+(p&&p.text||"")).trim();});
       DICT.onFinal(function(p){dictBase=(dictBase+" "+(p&&p.text||"")).trim();var a=$("ans");if(a)a.value=dictBase;});
-      DICT.onState(function(s){listening=!!s&&s.state==="listening";paintMic();});
+      DICT.onFlush(function(){var a=$("ans");if(a&&a.value.trim())dictBase=a.value.trim();});
+      DICT.onState(function(s){
+        var was=listening;listening=!!s&&s.state==="listening";
+        if(listening&&!was)startMicMeter();
+        else if(!listening)stopMicMeter();
+        paintMic();
+      });
     }}
   refreshInput();paintTts();paintAiBtn();
 }
@@ -1187,7 +1329,10 @@ function closeSettings(){
   $("cfgSlotTitle").appendChild($("cfgBox"));
   $("settings").classList.add("hide");mode="map";
 }
-function paintMic(){var m=$("micBtn");if(!m)return;m.classList.toggle("on",listening);m.textContent=listening?"듣는 중… 멈추기":"말하기";}
+function paintMic(){
+  var m=$("micBtn");if(m){m.classList.toggle("on",listening);m.textContent=listening?"듣는 중… 멈추기":"말하기";}
+  var mm=$("micMeter");if(mm)mm.classList.toggle("hide",!listening);
+}
 /* High-quality browser voice auto-selection with per-character gender & tone mapping (free, unlimited, instant). */
 var ssVoice=null,ssMap={},ssNames=[],ssState="";
 var SS_PROFILES={
@@ -1928,12 +2073,19 @@ function buildInput(errNote,keepText){
     if(keepText)ta.value=keepText;
     ta.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();submitFree();}});
     p.appendChild(ta);
+    if(DICT){
+      var mm=el("div","mic-meter"+(listening?"":" hide"));mm.id="micMeter";
+      mm.appendChild(el("span","mdot"));
+      var mb=el("span","mbars");for(var bi=0;bi<7;bi++)mb.appendChild(el("i"));mm.appendChild(mb);
+      var mt=el("span","mtxt","마이크 켜짐 · 영어로 말씀하세요 (공백 10초 허용)");mt.id="micStatus";mm.appendChild(mt);
+      p.appendChild(mm);
+    }
     var row=el("div","row");
     if(DICT){var mic=el("button","mic","말하기");mic.id="micBtn";mic.type="button";mic.addEventListener("click",toggleMic);row.appendChild(mic);}
     var send=el("button","cta",errNote?"다시 전송":"답하기");send.id="sendBtn";send.type="button";send.addEventListener("click",submitFree);row.appendChild(send);
     if(!B.hint&&!errNote){var h=el("button","ghost","힌트 보기");h.type="button";h.addEventListener("click",function(){B.hint=true;buildInput(null,$("ans")?$("ans").value:"");});row.appendChild(h);}
     p.appendChild(row);
-    p.appendChild(el("div","tip",DICT?"말하기 버튼을 누르고 영어로 말하면 글자로 입력됩니다.":"아이폰은 키보드를 영어로 바꾼 뒤 키보드의 마이크 버튼을 누르고 말하면 됩니다."));
+    p.appendChild(el("div","tip",DICT?"말하기를 누르고 영어로 말씀하세요. 중간에 잠시 쉬어도 최대 10초까지 계속 듣습니다.":"아이폰은 키보드를 영어로 바꾼 뒤 키보드의 마이크 버튼을 누르고 말하면 됩니다."));
     paintMic();
   }
   if(!free||B.hint||errNote){
@@ -1948,6 +2100,7 @@ function buildInput(errNote,keepText){
 }
 function toggleMic(){
   if(!DICT)return;
+  ensureAudio();
   if(listening){try{DICT.stop().catch(function(){});}catch(e){}return;}
   var a=$("ans");dictBase=a?a.value.trim():"";stopSpeak();
   try{DICT.start().catch(function(e){if(e&&e.code==="not_granted"){DICT=null;refreshInput();}});}catch(e){}
@@ -2102,7 +2255,7 @@ function quitClick(){
   quitArm=Date.now();b.textContent="한 번 더 누르면 중단합니다";
   setTimeout(function(){if(quitArm&&Date.now()-quitArm>=3900){quitArm=0;b.textContent="대화 중단";}},4000);
 }
-function closeBattle(skipMin){clearInterval(typer);quitArm=0;$("btnQuit").textContent="대화 중단";stopSpeak();if(listening&&DICT){try{DICT.stop().catch(function(){});}catch(e){}}B=null;$("battle").classList.add("hide");mode="map";if(!skipMin){addMin(15);checkEod();}}
+function closeBattle(skipMin){clearInterval(typer);quitArm=0;$("btnQuit").textContent="대화 중단";stopSpeak();stopMicMeter();if(listening&&DICT){try{DICT.stop().catch(function(){});}catch(e){}}B=null;$("battle").classList.add("hide");mode="map";if(!skipMin){addMin(15);checkEod();}}
 
 /* ---------- dex ---------- */
 function openDex(){
