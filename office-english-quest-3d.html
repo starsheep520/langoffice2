@@ -1064,11 +1064,12 @@ function prefetchTts(text,voice){
   if(!save.sound||!geminiTtsAllowed()||!text)return;
   fetchGeminiTts(text,voice).catch(function(){});
 }
-var MIC_SILENCE_MS=10000;
+var MIC_SILENCE_MS=15000;
+var micRaf=0,micPulseLevel=0,micPhase="idle";
 function makeDict(){
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return null;
   var r=null,cbP=null,cbF=null,cbS=null,cbFlush=null;
-  var want=false,lastAct=0,silTimer=null,reTimer=null,sess=0;
+  var want=false,lastAct=0,silTimer=null,reTimer=null,sess=0,failCount=0;
   function clearTimers(){if(silTimer){clearTimeout(silTimer);silTimer=null;}if(reTimer){clearTimeout(reTimer);reTimer=null;}}
   function touch(){
     lastAct=Date.now();
@@ -1079,21 +1080,26 @@ function makeDict(){
       },MIC_SILENCE_MS);
     }
   }
-  function spawn(mySess,onFirstStart,onFirstErr){
+  function bindAndStart(mySess,onFirstStart,onFirstErr,reuse){
     try{
-      r=new SR();r.lang="en-US";r.interimResults=true;r.continuous=true;
+      if(!reuse||!r){
+        r=new SR();r.lang="en-US";r.interimResults=true;r.continuous=true;r.maxAlternatives=1;
+      }
       var opened=false;
       r.onstart=function(){
         if(mySess!==sess)return;
-        opened=true;touch();
-        if(onFirstStart){var f=onFirstStart;onFirstStart=null;f();}
+        opened=true;failCount=0;micPhase="ready";
+        if(onFirstStart){var f=onFirstStart;onFirstStart=null;touch();f();}
         if(cbS)cbS({state:"listening"});
       };
-      r.onsoundstart=function(){if(mySess===sess)touch();};
-      r.onspeechstart=function(){if(mySess===sess)touch();};
+      r.onaudiostart=function(){if(mySess===sess&&micPhase==="idle")micPhase="ready";};
+      r.onsoundstart=function(){if(mySess===sess){touch();micPhase="sound";micPulseLevel=Math.max(micPulseLevel,0.45);}};
+      r.onsoundend=function(){if(mySess===sess){micPhase="ready";}};
+      r.onspeechstart=function(){if(mySess===sess){touch();micPhase="speech";micPulseLevel=Math.max(micPulseLevel,0.75);}};
+      r.onspeechend=function(){if(mySess===sess){micPhase="ready";}};
       r.onresult=function(e){
         if(mySess!==sess)return;
-        touch();
+        touch();failCount=0;micPhase="speech";micPulseLevel=0.95;
         var fin="",intr="";
         for(var i=e.resultIndex;i<e.results.length;i++){
           var seg=(e.results[i][0]&&e.results[i][0].transcript)||"";
@@ -1101,33 +1107,39 @@ function makeDict(){
         }
         if(fin&&cbF)cbF({text:fin.trim()});
         if(intr&&cbP)cbP({text:intr.trim()});
-        micPulseLevel=Math.max(micPulseLevel,0.55);
       };
       r.onerror=function(e){
         if(mySess!==sess)return;
         var c=e&&e.error;
-        if(c==="not-allowed"||c==="service-not-allowed"||c==="audio-capture"){
-          want=false;clearTimers();
+        if(c==="not-allowed"||c==="service-not-allowed"){
+          want=false;clearTimers();micPhase="idle";
           if(!opened&&onFirstErr){var fe=onFirstErr;onFirstErr=null;fe({code:"not_granted"});}
           if(cbS)cbS({state:"idle",reason:c});
           return;
         }
-        if(c==="no-speech")return; /* keep listening through pauses until MIC_SILENCE_MS */
-        if(!opened&&onFirstErr){want=false;clearTimers();var fe2=onFirstErr;onFirstErr=null;fe2({code:"dismissed"});}
+        if(c==="no-speech"||c==="aborted")return; /* keep listening through pauses until MIC_SILENCE_MS */
+        failCount++;
+        if(!opened&&onFirstErr){want=false;clearTimers();micPhase="idle";var fe2=onFirstErr;onFirstErr=null;fe2({code:"dismissed"});}
       };
       r.onend=function(){
         if(mySess!==sess)return;
         if(cbFlush)cbFlush();
-        if(want&&Date.now()-lastAct<MIC_SILENCE_MS-200){
-          reTimer=setTimeout(function(){if(want&&mySess===sess)spawn(mySess,null,null);},160);
+        if(want&&failCount<4&&Date.now()-lastAct<MIC_SILENCE_MS-250){
+          micPhase="ready";
+          var delay=failCount?320:80;
+          reTimer=setTimeout(function(){
+            if(!want||mySess!==sess)return;
+            try{r.start();}catch(err){bindAndStart(mySess,null,null,false);}
+          },delay);
           return;
         }
-        want=false;clearTimers();r=null;
+        want=false;clearTimers();r=null;micPhase="idle";
         if(cbS)cbS({state:"idle",reason:"stopped"});
       };
       r.start();
     }catch(e){
-      want=false;clearTimers();
+      if(reuse&&want&&mySess===sess){r=null;bindAndStart(mySess,onFirstStart,onFirstErr,false);return;}
+      want=false;clearTimers();micPhase="idle";
       if(onFirstErr)onFirstErr({code:"dismissed"});
       if(cbS)cbS({state:"idle",reason:"error"});
     }
@@ -1138,12 +1150,12 @@ function makeDict(){
     lastActivity:function(){return lastAct;},
     start:function(){
       return new Promise(function(res,rej){
-        clearTimers();want=true;sess++;lastAct=Date.now();
-        spawn(sess,res,rej);
+        clearTimers();want=true;sess++;failCount=0;lastAct=Date.now();micPhase="ready";
+        bindAndStart(sess,res,rej,false);
       });
     },
     stop:function(){
-      want=false;clearTimers();var cur=r;r=null;sess++;
+      want=false;clearTimers();var cur=r;r=null;sess++;micPhase="idle";
       return new Promise(function(res){
         if(cbFlush)cbFlush();
         if(cbS)cbS({state:"idle",reason:"stopped"});
@@ -1155,65 +1167,42 @@ function makeDict(){
   };
   return api;
 }
-/* Live microphone level meter using Web Audio AnalyserNode (graceful pulse fallback if getUserMedia unavailable). */
-var micStream=null,micSrcNode=null,micAnalyser=null,micData=null,micRaf=0,micPulseLevel=0;
+/* Visual microphone activity meter driven by SpeechRecognition audio/speech events (avoids getUserMedia hardware lock conflicts). */
 function startMicMeter(){
   stopMicMeter();
-  micPulseLevel=0;
+  micPulseLevel=0.15;
   var runLoop=function(){
     if(!listening){stopMicMeter();return;}
-    var lvl=0;
-    if(micAnalyser&&micData){
-      micAnalyser.getByteTimeDomainData(micData);
-      var sum=0;for(var i=0;i<micData.length;i++){var v=(micData[i]-128)/128;sum+=v*v;}
-      lvl=Math.min(1,Math.sqrt(sum/micData.length)*4.2);
-    }else{
-      micPulseLevel*=0.88;
-      lvl=micPulseLevel;
-    }
-    if(lvl>0.12&&DICT&&DICT.keepAlive)DICT.keepAlive();
-    paintMicMeter(lvl);
+    var target=micPhase==="speech"?0.82:(micPhase==="sound"?0.46:0.06);
+    micPulseLevel=micPulseLevel*0.82+target*0.18;
+    paintMicMeter(micPulseLevel);
     micRaf=requestAnimationFrame(runLoop);
   };
   micRaf=requestAnimationFrame(runLoop);
-  try{
-    if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){
-      navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}}).then(function(stream){
-        if(!listening){stream.getTracks().forEach(function(t){t.stop();});return;}
-        var ctx=ensureAudio();
-        if(!ctx){stream.getTracks().forEach(function(t){t.stop();});return;}
-        micStream=stream;
-        micSrcNode=ctx.createMediaStreamSource(stream);
-        micAnalyser=ctx.createAnalyser();micAnalyser.fftSize=256;micAnalyser.smoothingTimeConstant=0.55;
-        micSrcNode.connect(micAnalyser);
-        micData=new Uint8Array(micAnalyser.fftSize);
-      },function(){/* Fallback to speech-event pulse animation if getUserMedia is unavailable */});
-    }
-  }catch(e){}
 }
 function stopMicMeter(){
   if(micRaf){cancelAnimationFrame(micRaf);micRaf=0;}
-  if(micSrcNode){try{micSrcNode.disconnect();}catch(e){}micSrcNode=null;}
-  micAnalyser=null;micData=null;micPulseLevel=0;
-  if(micStream){try{micStream.getTracks().forEach(function(t){t.stop();});}catch(e){}micStream=null;}
+  micPulseLevel=0;micPhase="idle";
 }
 function paintMicMeter(lvl){
   var box=$("micMeter");if(!box)return;
-  var loud=lvl>0.09;
+  var loud=micPhase==="speech"||micPhase==="sound"||lvl>0.22;
   box.classList.toggle("loud",loud);
   var bars=box.querySelectorAll(".mbars i"),w=[0.45,0.75,1,0.85,1,0.7,0.45];
-  var t=performance.now()/220;
+  var t=performance.now()/180;
   for(var i=0;i<bars.length;i++){
-    var idle=4+Math.sin(t+i*0.9)*1.6;
-    var h=loud?clamp(5+lvl*22*w[i]+Math.sin(t*3+i)*2,5,24):clamp(idle,3,7);
+    var idle=4+Math.sin(t+i*0.85)*1.8;
+    var active=6+lvl*18*w[i]+Math.sin(t*2.6+i*1.1)*3.2;
+    var h=loud?clamp(active,6,24):clamp(idle,3,7);
     bars[i].style.height=h.toFixed(1)+"px";
   }
   var txt=$("micStatus");if(!txt)return;
-  if(loud){txt.textContent="소리 입력 중… 영어로 계속 말씀하세요";}
+  if(micPhase==="speech"){txt.textContent="음성 입력 중… 영어로 계속 말씀하세요";}
+  else if(micPhase==="sound"){txt.textContent="소리 감지 중… 영어로 말씀하세요";}
   else{
     var silentMs=DICT&&DICT.lastActivity?(Date.now()-DICT.lastActivity()):0;
     var rem=Math.max(1,Math.ceil((MIC_SILENCE_MS-silentMs)/1000));
-    txt.textContent=silentMs>3500?("잠시 생각 중… ("+rem+"초 후 자동 종료 · '답하기' 가능)"):"마이크 켜짐 · 영어로 말씀하세요 (공백 10초 허용)";
+    txt.textContent=silentMs>4000?("잠시 생각 중… ("+rem+"초 후 자동 종료 · '답하기' 가능)"):"마이크 켜짐 · 영어로 말씀하세요 (공백 15초 허용)";
   }
 }
 function initCaps(){
@@ -2077,7 +2066,7 @@ function buildInput(errNote,keepText){
       var mm=el("div","mic-meter"+(listening?"":" hide"));mm.id="micMeter";
       mm.appendChild(el("span","mdot"));
       var mb=el("span","mbars");for(var bi=0;bi<7;bi++)mb.appendChild(el("i"));mm.appendChild(mb);
-      var mt=el("span","mtxt","마이크 켜짐 · 영어로 말씀하세요 (공백 10초 허용)");mt.id="micStatus";mm.appendChild(mt);
+      var mt=el("span","mtxt","마이크 켜짐 · 영어로 말씀하세요 (공백 15초 허용)");mt.id="micStatus";mm.appendChild(mt);
       p.appendChild(mm);
     }
     var row=el("div","row");
@@ -2085,7 +2074,7 @@ function buildInput(errNote,keepText){
     var send=el("button","cta",errNote?"다시 전송":"답하기");send.id="sendBtn";send.type="button";send.addEventListener("click",submitFree);row.appendChild(send);
     if(!B.hint&&!errNote){var h=el("button","ghost","힌트 보기");h.type="button";h.addEventListener("click",function(){B.hint=true;buildInput(null,$("ans")?$("ans").value:"");});row.appendChild(h);}
     p.appendChild(row);
-    p.appendChild(el("div","tip",DICT?"말하기를 누르고 영어로 말씀하세요. 중간에 잠시 쉬어도 최대 10초까지 계속 듣습니다.":"아이폰은 키보드를 영어로 바꾼 뒤 키보드의 마이크 버튼을 누르고 말하면 됩니다."));
+    p.appendChild(el("div","tip",DICT?"말하기를 누르고 영어로 말씀하세요. 중간에 잠시 쉬어도 최대 15초까지 계속 듣습니다.":"아이폰은 키보드를 영어로 바꾼 뒤 키보드의 마이크 버튼을 누르고 말하면 됩니다."));
     paintMic();
   }
   if(!free||B.hint||errNote){
