@@ -2068,7 +2068,7 @@ function paintBars(){
   $("pLbl").textContent="자신감 "+B.hp+"/6";
 }
 function startBattle(sc){
-  mode="battle";held=null;stopSpeak();ensureAudio();
+  mode="battle";held=null;stopSpeak();ensureAudio();dictBase="";
   B={sc:sc,turn:0,hp:6,ehp:100,xp:0,total:0,phase:"input",hint:false,got:[],log:[],line:"",lineParts:[]};
   $("eName").textContent=sc.npc;$("eRole").textContent=sc.role;
   var ec=$("eSpr").getContext("2d");ec.setTransform(2,0,0,2,0,0);ec.clearRect(0,0,16,16);
@@ -2085,13 +2085,14 @@ function shuffled(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(
 function refreshInput(){if(B&&B.phase==="input"&&!B.busy){var a=$("ans");var keep=a?a.value:"";buildInput();a=$("ans");if(a&&keep)a.value=keep;}}
 function buildInput(errNote,keepText){
   var turn=B.sc.turns[B.turn],p=$("bPanel");p.textContent="";B.phase="input";
+  if(!keepText)dictBase="";
   var ms=el("div","mission");ms.appendChild(el("b",null,"TURN "+(B.turn+1)+"/"+B.sc.turns.length+" · 끝나면 전체 교정 정리"));ms.appendChild(document.createTextNode(turn.goal));p.appendChild(ms);
   if(errNote){var en=el("div","tip",errNote);en.style.color="var(--amber)";p.appendChild(en);}
   var free=aiUsable();
   if(free){
-    var ta=el("textarea");ta.id="ans";ta.rows=2;ta.lang="en";ta.placeholder="영어로 답해 보세요 (대화 종료 후 한꺼번에 교정해 드립니다)";
-    ta.setAttribute("autocomplete","off");ta.setAttribute("autocapitalize","sentences");ta.setAttribute("spellcheck","false");ta.setAttribute("aria-label","영어 답변");
-    if(keepText)ta.value=keepText;
+    var ta=el("textarea");ta.id="ans";ta.name="ans_"+B.sc.id+"_"+B.turn+"_"+Date.now();ta.rows=2;ta.lang="en";ta.placeholder="영어로 답해 보세요 (대화 종료 후 한꺼번에 교정해 드립니다)";
+    ta.setAttribute("autocomplete","off");ta.setAttribute("autocorrect","off");ta.setAttribute("autocapitalize","sentences");ta.setAttribute("spellcheck","false");ta.setAttribute("data-form-type","other");ta.setAttribute("aria-label","영어 답변");
+    ta.defaultValue=keepText||"";ta.value=keepText||"";
     ta.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();submitFree();}});
     p.appendChild(ta);
     if(DICT){
@@ -2157,6 +2158,9 @@ function submitFree(){
   var go=function(){
     var text=a.value.trim();
     if(!text){a.focus();return;}
+    dictBase="";
+    a.value="";
+    if(a.blur)a.blur();
     B.busy=true;var sc=B.sc,turn=sc.turns[B.turn],myB=B;
     var p=$("bPanel");Array.prototype.forEach.call(p.querySelectorAll("button,textarea"),function(n){n.disabled=true;});
     var wait=el("div","tip",sc.npc+"가 듣고 있습니다…");p.appendChild(wait);
@@ -2198,7 +2202,7 @@ function applyResult(r,answer,hinted){
   writeSave();updateHud();
   /* Seamless conversation flow: move straight to the next turn, and show full corrections after the conversation ends. */
   if(B.turn<n-1){
-    B.turn++;B.hint=false;
+    B.turn++;B.hint=false;dictBase="";
     var nextNpc=sc.turns[B.turn].npc;
     setLine(r.reaction?[r.reaction.trim(),nextNpc]:[nextNpc]);
     if(sc.turns[B.turn+1])prefetchTts(sc.turns[B.turn+1].npc,sc.voice);
@@ -2277,7 +2281,7 @@ function quitClick(){
   quitArm=Date.now();b.textContent="한 번 더 누르면 중단합니다";
   setTimeout(function(){if(quitArm&&Date.now()-quitArm>=3900){quitArm=0;b.textContent="대화 중단";}},4000);
 }
-function closeBattle(skipMin){clearInterval(typer);quitArm=0;$("btnQuit").textContent="대화 중단";stopSpeak();stopMicMeter();if(listening&&DICT){try{DICT.stop().catch(function(){});}catch(e){}}B=null;$("battle").classList.add("hide");mode="map";if(!skipMin){addMin(15);checkEod();}}
+function closeBattle(skipMin){clearInterval(typer);quitArm=0;$("btnQuit").textContent="대화 중단";stopSpeak();stopMicMeter();dictBase="";if(listening&&DICT){try{DICT.stop().catch(function(){});}catch(e){}}B=null;$("battle").classList.add("hide");mode="map";if(!skipMin){addMin(15);checkEod();}}
 
 /* ---------- dex ---------- */
 function openDex(){
